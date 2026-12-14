@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>守夜轮班排班系统</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <div><h1>守夜轮班</h1><p>民航管制单位 · 离线排班工作台</p></div>
+    </div>
+    <div class="topbar-status"><span id="save-status">本机自动保存</span><span class="offline-badge">离线可用</span><span class="version-badge">版本 2026.12.14.2</span></div>
+    <div class="primary-actions">
+      <button class="button secondary" id="continue-button" type="button">续排下一期</button>
+      <button class="button primary" id="generate-button" type="button">生成排班</button>
+    </div>
+  </header>
+
+  <nav class="workspace-nav" aria-label="工作台区域" role="tablist">
+    <button class="nav-tab active" id="tab-schedule" role="tab" aria-selected="true" aria-controls="panel-schedule" data-tab="schedule">排班工作台</button>
+    <button class="nav-tab" id="tab-people" role="tab" aria-selected="false" aria-controls="panel-people" data-tab="people">人员与代码</button>
+    <button class="nav-tab" id="tab-partners" role="tab" aria-selected="false" aria-controls="panel-partners" data-tab="partners">搭档与规则</button>
+    <button class="nav-tab" id="tab-reports" role="tab" aria-selected="false" aria-controls="panel-reports" data-tab="reports">均衡报告</button>
+    <button class="nav-tab" id="tab-validation" role="tab" aria-selected="false" aria-controls="panel-validation" data-tab="validation">约束校验 <span id="validation-count" class="count-badge">0</span></button>
+    <button class="nav-tab" id="tab-help" role="tab" aria-selected="false" aria-controls="panel-help" data-tab="help">口径说明</button>
+  </nav>
+
+  <main class="workspace">
+    <section class="tab-panel active" id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule">
+      <div class="section-heading">
+        <div><h2>排班工作台</h2><p>横列为日期，纵列为人员；每个单元格显示并可直接修改当天代码。</p></div>
+        <div class="file-actions">
+          <button class="text-button" id="csv-button" type="button">导出 CSV</button>
+          <button class="text-button" id="print-button" type="button">打印 A3</button>
+          <button class="text-button" id="backup-button" type="button">备份 JSON</button>
+          <button class="text-button" id="restore-button" type="button">恢复备份</button>
+          <input id="restore-input" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <form class="parameter-strip" id="parameters-form">
+        <label>起始日期<input id="start-date" type="date" required></label>
+        <label>生成期数<input id="periods" type="number" min="1" max="12" value="3" required></label>
+        <label>每期夜数<input id="nights-per-period" type="number" min="8" max="14" step="2" value="8" required></label>
+        <label>求解预算（毫秒）<input id="time-budget" type="number" min="500" max="60000" step="500" value="6000" required></label>
+        <label>随机种子<input id="seed" type="number" min="1" max="2147483647" value="20261214"></label>
+      </form>
+      <div class="metric-row" id="metric-row">
+        <div class="metric"><span>已排夜数</span><strong id="metric-nights">0</strong></div>
+        <div class="metric"><span>可整改违规</span><strong id="metric-violations">—</strong></div>
+        <div class="metric"><span>教员大夜</span><strong id="metric-big">待生成</strong></div>
+        <div class="metric"><span>当前相位</span><strong id="metric-phase">未锁定</strong></div>
+      </div>
+      <div class="code-locator" id="code-locator">
+        <div class="locator-label"><strong>代码定位</strong><span>可多选，高亮所有已选岗位</span></div>
+        <div class="locator-buttons" id="locator-buttons" aria-label="选择要定位的代码"></div>
+        <span class="locator-status" id="locator-status" role="status">未定位代码</span>
+      </div>
+      <div id="solver-warnings" class="warning-region" aria-live="polite"></div>
+      <div id="schedule-empty" class="empty-state">
+        <span class="empty-grid" aria-hidden="true"></span>
+        <h3>从第一期开始排班</h3>
+        <p>确认人员可值范围、搭档和规则后，生成连续班表。默认 3 期，每期 8 夜。</p>
+        <button class="button primary" id="empty-generate-button" type="button">生成 24 夜排班</button>
+      </div>
+      <div id="schedule-container" class="schedule-container" aria-live="polite"></div>
+    </section>
+
+    <section class="tab-panel" id="panel-people" role="tabpanel" aria-labelledby="tab-people" hidden>
+      <div class="section-heading"><div><h2>人员与可值代码</h2><p>修改后立即重新校验当前班表；资质简称依次为教、三、少、半。</p></div><button class="button secondary" id="reset-people-button" type="button">恢复默认人员</button></div>
+      <div class="table-shell"><table class="editor-table" id="people-table"><thead><tr><th>人员</th><th>资质</th><th>固定代码</th><th>可值代码（点击切换）</th></tr></thead><tbody></tbody></table></div>
+      <div class="section-heading compact"><div><h2>代码字典</h2><p>S1/S2 与 X1/X2 分别按同一大类判定连值；代码标识用于班表和备份，含义可编辑。</p></div></div>
+      <div class="code-dictionary" id="code-dictionary"></div>
+    </section>
+
+    <section class="tab-panel" id="panel-partners" role="tabpanel" aria-labelledby="tab-partners" hidden>
+      <div class="section-heading"><div><h2>搭档组</h2><p>反向组合自动视为同一组；J2+J3 默认必须且只能一名教员。</p></div><button class="button secondary" id="add-partner-button" type="button">新增搭档组</button></div>
+      <div class="table-shell"><table class="editor-table" id="partner-table"><thead><tr><th>代码 A</th><th>代码 B</th><th>恰好一名教员</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+      <div class="section-heading compact"><div><h2>规则开关</h2><p>每项规则都标明例外或代价。关闭规则后，当前班表会按新口径重新校验。</p></div><button class="button secondary" id="reset-rules-button" type="button">恢复默认规则</button></div>
+      <div class="rule-grid" id="rule-grid"></div>
+      <div class="fact-panel">
+        <h3>三条结构性事实</h3>
+        <ol>
+          <li>每侧必有一名教员被结构锁定。24 夜中，人数较少一头的教员在所属本族夜只能承担 S1/X1，因此固定为 12 次。</li>
+          <li>默认逐期轮换 S1/X1 的集中承担者：每期三名教员为 4:2:2，三期累计 8:8:8。换相位所需的期边界同族或大小夜连值单独列出；关闭轮换后恢复跨期锁相的 12:6:6。</li>
+          <li>教员大夜均等调整 S1+S2、X1+X2 合计，与严格交替不冲突；24 夜每侧 48 个大夜位中教员承担 36 个，放单只剩 12 个，必有一人归零。</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+      <div class="section-heading"><div><h2>公平均衡报告</h2><p>统计包含续排历史。条形长度用于同组比较，括号内为实际次数。</p></div></div>
+      <div class="report-grid">
+        <article class="report-card"><div class="report-title"><h3>教员轮转体检</h3><span>S1 / X1</span></div><div id="critical-report"></div></article>
+        <article class="report-card"><div class="report-title"><h3>教员大夜均衡体检</h3><span>含放单 0 次</span></div><div id="big-report"></div></article>
+      </div>
+      <article class="report-card wide"><div class="report-title"><h3>公平均衡明细</h3><span>代码侧 + 个人侧</span></div><div id="fairness-report"></div></article>
+    </section>
+
+    <section class="tab-panel" id="panel-validation" role="tabpanel" aria-labelledby="tab-validation" hidden>
+      <div class="section-heading"><div><h2>逐条硬约束校验</h2><p>校验器独立读取配置与班表，不复用求解器内部状态。</p></div><button class="button secondary" id="revalidate-button" type="button">立即复核</button></div>
+      <div id="validation-summary"></div>
+      <div class="validation-grid">
+        <article class="validation-column"><h3>可整改违规</h3><div id="violation-list"></div></article>
+        <article class="validation-column"><h3>结构性必然与例外</h3><div id="structural-list"></div></article>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+      <div class="section-heading"><div><h2>使用与公平口径</h2><p>所有数据只保存在当前浏览器，本应用不会发起网络请求。</p></div></div>
+      <div class="help-layout">
+        <article><h3>日常操作</h3><ol><li>在“人员与代码”确认每人资质、可值范围和固定代码。</li><li>在“搭档与规则”确认搭档和开关，返回工作台生成排班。</li><li>任意“人员 × 日期”单元格都可改派；系统会自动交换当晚代码，违规立即显示。</li><li>在“代码定位”或班表单元格点击代码，可叠加高亮多个岗位；再次点击已选代码取消。</li><li>续排会从最后一日顺延，历史纳入公平统计。CSV、打印和 JSON 均在本地完成。</li></ol></article>
+        <article><h3>为什么教员均等了，放单没有均等？</h3><p>每侧每夜两个大夜位，24 夜共 48 个。三名教员各 12 次合计 36 次，放单只能分剩余 12 次。默认结果为一名放单 0 次、其余两人各 6 次，这与放单均等在算术上互斥。</p><h3>叶青为什么单独列出？</h3><p>叶青每期有 4 个 J 夜，却只有 J1/J6/J7 三个可值 J 码，所以每期必有 1 次 J 码重复。这是资质结构决定的事实，不计入可整改违规。必要时也允许叶青连续 X3 来改善轮班。</p></article>
+      </div>
+    </section>
+  </main>
+
+  <div class="progress-overlay" id="progress-overlay" hidden>
+    <div class="progress-dialog" role="dialog" aria-modal="true" aria-labelledby="progress-title">
+      <span class="progress-radar" aria-hidden="true"></span>
+      <h2 id="progress-title">正在求解完整班表</h2>
+      <p id="progress-text">正在进行结构预检…</p>
+      <progress id="progress-bar" max="100" value="0"></progress>
+      <small>求解失败会给出原因，不会留下半成品班表。</small>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/solver.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

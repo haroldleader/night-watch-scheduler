@@ -1,0 +1,2478 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>守夜轮班排班系统</title>
+  <style>
+:root {
+  color-scheme: light;
+  --background: #f5f5f7;
+  --panel: #ffffff;
+  --soft: #f5f5f7;
+  --line: #d9dde3;
+  --line-strong: #b8bec7;
+  --text: #1d1d1f;
+  --muted: #62666d;
+  --blue: #0071e3;
+  --blue-hover: #0077ed;
+  --s: #8a5200;
+  --s-bg: #fff2d6;
+  --x: #075f8c;
+  --x-bg: #e3f3fb;
+  --j: #276445;
+  --j-bg: #e6f4ec;
+  --danger: #c9332b;
+  --danger-bg: #fff0ef;
+  --focus: #0071e3;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  color: var(--text);
+  background: var(--background);
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 360px; background: var(--background); }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+button:disabled { cursor: wait; opacity: .45; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute !important; clip-path: inset(50%) !important; overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
+
+.topbar { min-height: 98px; padding: 20px clamp(20px, 3vw, 48px); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 28px; background: #fbfbfde8; border-bottom: 1px solid #e3e5e9; backdrop-filter: blur(20px); }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand h1 { margin: 0; font-size: 25px; letter-spacing: -.03em; font-weight: 720; }
+.brand p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.brand-mark { position: relative; width: 46px; height: 46px; border-radius: 13px; background: linear-gradient(145deg, #1689ed, #0060c9); box-shadow: 0 3px 10px #0071e32b; overflow: hidden; }
+.brand-mark::before { content: ""; position: absolute; width: 23px; height: 23px; left: 11px; top: 10px; border: 2px solid #fff; border-radius: 50%; }
+.brand-mark::after { content: ""; position: absolute; width: 18px; height: 18px; left: 16px; top: 6px; border-radius: 50%; background: #0876d4; }
+.brand-mark i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff; left: 29px; top: 29px; }
+.topbar-status { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; color: var(--muted); font-size: 12px; }
+.offline-badge { color: var(--j); }
+.version-badge { color: var(--blue); font-variant-numeric: tabular-nums; }
+.primary-actions, .file-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+.button { min-height: 40px; border: 0; border-radius: 999px; padding: 10px 20px; color: var(--text); font-weight: 600; transition: background .15s ease, transform .15s ease; }
+.button:active { transform: scale(.98); }
+.button.primary { color: #fff; background: var(--blue); }
+.button.primary:hover { background: var(--blue-hover); }
+.button.secondary { background: #e8e8ed; }
+.button.secondary:hover { background: #dedee4; }
+.text-button { min-height: 34px; color: var(--blue); background: transparent; border: 0; border-radius: 8px; padding: 7px 10px; }
+.text-button:hover { background: #e8e8ed; }
+
+.workspace-nav { position: sticky; top: 0; z-index: 10; display: flex; gap: 4px; padding: 8px clamp(20px, 3vw, 48px); border-bottom: 1px solid #e3e5e9; background: #fbfbfdeb; backdrop-filter: blur(20px); overflow-x: auto; }
+.nav-tab { flex: 0 0 auto; padding: 10px 15px; color: var(--muted); background: transparent; border: 0; border-radius: 999px; }
+.nav-tab:hover { color: var(--text); background: #ececf0; }
+.nav-tab.active { color: #fff; background: var(--text); }
+.count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 5px; padding: 0 5px; border-radius: 10px; background: #e3e3e8; color: var(--text); font-size: 11px; }
+.nav-tab.active .count-badge { background: #ffffff2e; color: #fff; }
+.count-badge.has-errors { background: var(--danger); color: #fff; }
+.workspace { width: min(1600px, 100%); margin: 0 auto; padding: 32px clamp(20px, 3vw, 48px) 64px; }
+.tab-panel { animation: panel-in .18s ease-out; }
+@keyframes panel-in { from { opacity: .5; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 22px; }
+.section-heading.compact { margin-top: 38px; }
+.section-heading h2 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
+.section-heading p { margin: 7px 0 0; color: var(--muted); line-height: 1.6; font-size: 13px; }
+
+.parameter-strip { display: grid; grid-template-columns: 1.4fr repeat(4, minmax(120px, .75fr)); gap: 1px; padding: 1px; background: #e4e5e9; border: 1px solid #e4e5e9; border-radius: 13px; overflow: hidden; box-shadow: 0 1px 2px #00000005; }
+.parameter-strip label { padding: 13px 16px; background: var(--panel); color: var(--muted); font-size: 12px; }
+.parameter-strip input { display: block; width: 100%; margin-top: 6px; padding: 3px 0; color: var(--text); background: transparent; border: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.metric-row { display: grid; grid-template-columns: repeat(4, 1fr); margin: 22px 0; padding: 4px 0; border-block: 1px solid var(--line); }
+.metric { padding: 15px 20px; border-right: 1px solid var(--line); }
+.metric:first-child { padding-left: 0; }
+.metric:last-child { border-right: 0; }
+.metric span { display: block; color: var(--muted); font-size: 12px; }
+.metric strong { display: block; margin-top: 6px; font-size: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.metric strong.good { color: var(--j); }
+.metric strong.bad { color: var(--danger); }
+
+.empty-state { max-width: 560px; margin: 74px auto; padding: 36px; text-align: center; border-radius: 18px; background: var(--panel); box-shadow: 0 2px 14px #00000006; }
+.empty-state h3 { margin: 22px 0 8px; font-size: 24px; letter-spacing: -.03em; }
+.empty-state p { margin: 0 auto 24px; color: var(--muted); line-height: 1.8; }
+.empty-grid { display: inline-block; width: 70px; height: 70px; border: 1px solid #c8d5e3; border-radius: 16px; background: linear-gradient(#dce7f1 1px, transparent 1px), linear-gradient(90deg, #dce7f1 1px, transparent 1px), #f5f9fc; background-size: 18px 18px; }
+.schedule-container { display: grid; gap: 30px; }
+.period-block { min-width: 0; }
+.period-heading { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 11px; }
+.period-heading h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+.period-heading span { color: var(--muted); font-size: 12px; }
+.table-shell { overflow: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); box-shadow: 0 2px 10px #00000004; }
+.schedule-scroll { max-inline-size: 100%; }
+.schedule-table { width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.schedule-table th, .schedule-table td { height: 49px; padding: 6px 10px; border-right: 1px solid #eceef1; border-bottom: 1px solid #e8eaee; text-align: center; }
+.schedule-table tr:last-child th, .schedule-table tr:last-child td { border-bottom: 0; }
+.schedule-table th:last-child, .schedule-table td:last-child { border-right: 0; }
+.schedule-table thead th { position: sticky; top: 0; z-index: 3; height: 70px; background: #f7f7f9; color: var(--muted); font-weight: 500; }
+.date-heading span, .date-heading strong, .date-heading small { display: block; }
+.date-heading span { font-size: 10px; color: var(--muted); }
+.date-heading strong { margin: 3px 0 2px; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+.date-heading small { font-size: 10px; font-weight: 400; }
+.schedule-table .person-corner, .schedule-table .person-heading { position: sticky; left: 0; min-width: 136px; text-align: left; background: #fff; }
+.schedule-table .person-corner { z-index: 5; background: #f7f7f9; color: var(--muted); font-size: 11px; }
+.schedule-table .person-heading { z-index: 2; font-weight: 600; box-shadow: 1px 0 0 #e4e6ea; }
+.schedule-table .person-heading span { display: inline-block; }
+.schedule-table .person-heading small { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 8px; border-radius: 50%; color: var(--muted); background: #f0f0f3; font-size: 10px; font-weight: 500; }
+.schedule-table tbody tr:nth-child(even) td { background: #fafafb; }
+.schedule-table tbody tr:nth-child(even) .person-heading { background: #fafafb; }
+.schedule-table tbody tr:hover td { background: #f5f8fc; }
+.schedule-table tbody tr:hover .person-heading { background: #f5f8fc; }
+.code-S { color: var(--s); }
+.code-X { color: var(--x); }
+.code-J { color: var(--j); }
+.code-select { width: 58px; min-height: 31px; padding: 4px 5px; border: 1px solid transparent; border-radius: 8px; appearance: none; text-align: center; font-size: 12px; font-weight: 650; cursor: pointer; }
+.code-select.family-S { color: var(--s); background: var(--s-bg); }
+.code-select.family-X { color: var(--x); background: var(--x-bg); }
+.code-select.family-J { color: var(--j); background: var(--j-bg); }
+.code-select:hover { border-color: currentColor; }
+.code-select.invalid { border-color: var(--danger); box-shadow: 0 0 0 2px #c9332b1a; }
+
+.warning-region { display: grid; gap: 8px; }
+.notice { padding: 13px 16px; border-left: 3px solid #c98512; border-radius: 0 8px 8px 0; background: #fff7e7; color: #755018; line-height: 1.6; font-size: 13px; }
+.notice.error { border-left-color: var(--danger); background: var(--danger-bg); color: #8f2823; }
+.notice.success { border-left-color: var(--j); background: #edf8f1; color: var(--j); }
+
+.editor-table { width: 100%; border-collapse: collapse; }
+.editor-table th, .editor-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.editor-table th { color: var(--muted); background: #f7f7f9; font-size: 12px; font-weight: 600; }
+.editor-table input[type="text"], .editor-table select, .partner-select { min-height: 36px; padding: 6px 9px; color: var(--text); background: #fff; border: 1px solid var(--line-strong); border-radius: 7px; }
+.code-checks { display: flex; flex-wrap: wrap; gap: 6px; min-width: 540px; }
+.code-check { position: relative; }
+.code-check input { position: absolute; opacity: 0; pointer-events: none; }
+.code-check span { display: block; min-width: 38px; padding: 6px 7px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); text-align: center; cursor: pointer; }
+.code-check input:checked + span { color: #fff; background: var(--blue); border-color: var(--blue); }
+.code-check input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.code-dictionary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.code-item { display: grid; grid-template-columns: 40px 70px 1fr; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #e5e6ea; border-radius: 10px; background: var(--panel); }
+.code-item strong { font-variant-numeric: tabular-nums; }
+.code-item small { color: var(--muted); }
+.code-item input { width: 100%; padding: 6px; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.danger-button { padding: 7px 10px; color: var(--danger); background: transparent; border: 1px solid #e3b3af; border-radius: 7px; }
+
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rule-item { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 17px; border: 1px solid #e5e6ea; border-radius: 12px; background: var(--panel); }
+.rule-item input { width: 19px; height: 19px; margin-top: 2px; accent-color: var(--blue); }
+.rule-item label { font-weight: 600; cursor: pointer; }
+.rule-item p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.fact-panel { margin-top: 24px; padding: 22px 25px; border: 1px solid #ead9b6; border-radius: 12px; background: #fff9ed; }
+.fact-panel h3 { margin: 0 0 10px; color: #7c5110; }
+.fact-panel li, .help-layout li { margin: 9px 0; line-height: 1.8; color: #48484d; }
+
+.report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.report-card { padding: 22px; border: 1px solid #e5e6ea; border-radius: 14px; background: var(--panel); box-shadow: 0 2px 10px #00000004; }
+.report-card.wide { margin-top: 16px; }
+.report-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 17px; }
+.report-title h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+.report-title span { color: var(--muted); font-size: 11px; }
+.report-side { padding: 14px 0; border-top: 1px solid var(--line); }
+.report-side:first-child { padding-top: 0; border-top: 0; }
+.report-side h4 { display: flex; justify-content: space-between; margin: 0 0 10px; font-size: 14px; }
+.report-side h4 span { color: var(--j); font-size: 12px; }
+.count-row { display: grid; grid-template-columns: 74px 1fr 42px; align-items: center; gap: 10px; margin: 9px 0; font-size: 12px; }
+.count-row.teacher { color: #6f4b12; }
+.count-row.non-teacher { color: #4e5964; }
+.count-track { height: 7px; background: #eceef2; overflow: hidden; border-radius: 4px; }
+.count-fill { height: 100%; min-width: 2px; border-radius: 4px; background: #59a9d8; }
+.count-row.teacher .count-fill { background: #d79b32; }
+.count-value { text-align: right; font-variant-numeric: tabular-nums; }
+.report-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.fairness-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mini-table th, .mini-table td { padding: 9px 7px; border-bottom: 1px solid #e8eaee; text-align: left; }
+.mini-table th { color: var(--muted); font-weight: 500; }
+.mini-table td:last-child, .mini-table th:last-child { text-align: right; }
+.person-breakdown { margin-top: 8px; color: var(--muted); line-height: 1.6; }
+
+.validation-banner { padding: 20px 22px; border-left: 4px solid var(--j); border-radius: 0 12px 12px 0; background: #edf8f1; }
+.validation-banner.failed { border-left-color: var(--danger); background: var(--danger-bg); }
+.validation-banner h3 { margin: 0 0 6px; }
+.validation-banner p { margin: 0; color: var(--muted); }
+.validation-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.validation-column { padding: 20px; border: 1px solid #e5e6ea; border-radius: 14px; background: var(--panel); }
+.validation-column > h3 { margin: 0 0 14px; font-size: 15px; }
+.validation-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.validation-item:first-child { border-top: 0; }
+.validation-item strong { display: block; margin-bottom: 5px; color: #a52d27; font-size: 12px; }
+.validation-column:last-child .validation-item strong { color: #7c5110; }
+.validation-item p { margin: 0; color: #3a3a3c; line-height: 1.6; font-size: 13px; }
+.validation-item small { display: block; margin-top: 5px; color: var(--muted); }
+.help-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.help-layout article { padding: 25px; border-radius: 14px; background: var(--panel); }
+.help-layout h3 { margin: 0 0 12px; }
+.help-layout p { color: #48484d; line-height: 1.9; }
+
+.progress-overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: #1d1d1f66; backdrop-filter: blur(5px); }
+.progress-dialog { width: min(450px, 100%); padding: 34px; border-radius: 18px; background: #fff; text-align: center; box-shadow: 0 24px 80px #0003; }
+.progress-dialog h2 { margin: 20px 0 10px; font-size: 20px; }
+.progress-dialog p { color: var(--muted); }
+.progress-dialog progress { width: 100%; height: 8px; margin: 15px 0; accent-color: var(--blue); }
+.progress-dialog small { color: var(--muted); }
+.progress-radar { display: inline-block; width: 54px; height: 54px; border: 4px solid #d9ecfb; border-top-color: var(--blue); border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.toast { position: fixed; right: 28px; bottom: 28px; z-index: 30; max-width: 440px; padding: 14px 18px; border: 1px solid #e0e1e5; border-radius: 12px; color: var(--text); background: #ffffffed; box-shadow: 0 12px 40px #0002; backdrop-filter: blur(16px); line-height: 1.6; }
+.toast.error { border-color: #e3b3af; }
+
+body {
+  background:
+    radial-gradient(circle at 4% 2%, #dceeff 0, transparent 28rem),
+    radial-gradient(circle at 96% 18%, #e9f7f0 0, transparent 25rem),
+    var(--background);
+}
+.topbar { background: #ffffffd9; border-bottom-color: #ffffff; box-shadow: 0 1px 12px #1d1d1f08; }
+.brand-mark { box-shadow: 0 6px 18px #0071e33d, inset 0 1px 0 #ffffff70; }
+.workspace-nav { box-shadow: 0 4px 18px #1d1d1f06; }
+#panel-schedule > .section-heading {
+  padding: 25px 27px;
+  border: 1px solid #ffffff;
+  border-radius: 20px;
+  background: linear-gradient(120deg, #edf6ff 0%, #f7faff 52%, #edf8f3 100%);
+  box-shadow: 0 10px 35px #376d9b0c, inset 0 1px 0 #fff;
+}
+#panel-schedule > .section-heading h2 { font-size: 27px; color: #172b3d; }
+#panel-schedule > .section-heading p { color: #587082; }
+#panel-schedule .file-actions .text-button { background: #ffffffb8; box-shadow: 0 2px 7px #315b7a0a; }
+#panel-schedule .file-actions .text-button:hover { background: #fff; }
+.parameter-strip { border-color: #fff; box-shadow: 0 8px 26px #1d1d1f08; }
+.metric-row { gap: 12px; border: 0; }
+.metric, .metric:first-child { position: relative; padding: 18px 20px; border: 1px solid #ffffff; border-radius: 14px; background: #ffffffdc; box-shadow: 0 5px 18px #1d1d1f07; overflow: hidden; }
+.metric::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: #76a9d2; }
+.metric:nth-child(2)::before { background: #e79a91; }
+.metric:nth-child(3)::before { background: #76bd99; }
+.metric:nth-child(4)::before { background: #a49bcf; }
+.metric strong { font-size: 22px; }
+
+.code-locator { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; margin: 0 0 24px; padding: 16px 18px; border: 1px solid #fff; border-radius: 16px; background: linear-gradient(110deg, #ffffffed, #f1f7fff0); box-shadow: 0 7px 24px #24527c0a; }
+.locator-label strong, .locator-label span { display: block; }
+.locator-label strong { font-size: 14px; }
+.locator-label span { margin-top: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.locator-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+.locator-code { min-width: 39px; min-height: 30px; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; font-size: 12px; font-weight: 700; transition: transform .15s ease, box-shadow .15s ease; }
+.locator-code.family-S { color: var(--s); background: var(--s-bg); }
+.locator-code.family-X { color: var(--x); background: var(--x-bg); }
+.locator-code.family-J { color: var(--j); background: var(--j-bg); }
+.locator-code:hover { transform: translateY(-1px); box-shadow: 0 3px 8px #1d1d1f12; }
+.locator-code.active { color: #fff; background: var(--blue); border-color: var(--blue); box-shadow: 0 4px 12px #0071e33d; }
+.locator-status { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.locator-status.active { color: var(--blue); font-weight: 650; }
+.period-heading h3 { padding: 6px 12px; border-radius: 999px; color: #0668c9; background: #e5f1fd; }
+.table-shell { border-color: #ffffff; box-shadow: 0 10px 32px #1d1d1f09, 0 1px 3px #1d1d1f05; }
+.schedule-table thead th { background: linear-gradient(180deg, #f4f8fc, #edf2f7); }
+.schedule-table .person-corner { background: #edf2f7; }
+.code-cell, .code-select { transition: opacity .16s ease, background .16s ease, box-shadow .16s ease, transform .16s ease; }
+.schedule-table.has-location .code-cell:not(.is-located) { opacity: .26; filter: saturate(.35); }
+.schedule-table .code-cell.is-located { background: #e4f0ff !important; }
+.code-select.is-located { border-color: var(--blue); box-shadow: 0 0 0 3px #0071e32e, 0 5px 12px #0071e326; transform: translateY(-1px); }
+.report-card, .rule-item, .validation-column { box-shadow: 0 7px 25px #1d1d1f06; }
+.rule-item { transition: border-color .15s ease, box-shadow .15s ease; }
+.rule-item:hover { border-color: #b8d5f1; box-shadow: 0 8px 25px #0071e30b; }
+.empty-state { background: linear-gradient(135deg, #fff, #f2f8ff); box-shadow: 0 12px 38px #24527c0d; }
+
+@media (max-width: 1100px) {
+  .topbar { grid-template-columns: 1fr auto; }
+  .topbar-status { display: none; }
+  .parameter-strip { grid-template-columns: repeat(3, 1fr); }
+  .report-grid, .fairness-columns { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .topbar { grid-template-columns: 1fr; gap: 16px; }
+  .primary-actions { width: 100%; }
+  .primary-actions .button { flex: 1; }
+  .section-heading { align-items: flex-start; flex-direction: column; }
+  .parameter-strip, .metric-row, .rule-grid, .validation-grid, .help-layout { grid-template-columns: 1fr; }
+  .parameter-strip { grid-template-columns: repeat(2, 1fr); }
+  .metric { border-bottom: 1px solid var(--line); }
+  .workspace { padding-inline: 16px; }
+  .code-locator { grid-template-columns: 1fr; gap: 12px; }
+  .locator-status { white-space: normal; }
+  #panel-schedule > .section-heading { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) {
+  .code-select, .table-shell, .report-card, .rule-item { border: 1px solid CanvasText; }
+  .nav-tab.active { outline: 2px solid Highlight; }
+}
+@media print {
+  @page { size: A3 landscape; margin: 9mm; }
+  :root, body { color: #111; background: #fff; }
+  .topbar, .workspace-nav, .section-heading, .parameter-strip, .metric-row, .code-locator, .warning-region, .empty-state, .toast, .progress-overlay { display: none !important; }
+  .workspace { width: 100%; padding: 0; }
+  .tab-panel { display: none !important; }
+  #panel-schedule { display: block !important; }
+  .schedule-container { display: block; }
+  .period-block { break-after: page; page-break-after: always; }
+  .period-block:last-child { break-after: auto; page-break-after: auto; }
+  .period-heading { color: #111; margin-bottom: 5mm; }
+  .period-heading span { color: #444; }
+  .table-shell { overflow: visible; border-color: #777; box-shadow: none; }
+  .schedule-table { min-width: 0; width: 100%; color: #111; font-size: 10pt; }
+  .schedule-table th, .schedule-table td { height: 12mm; padding: 2px; color: #111; border-color: #aaa; background: #fff !important; position: static !important; }
+  .schedule-table thead th { color: #111; background: #f0f0f2 !important; }
+  .schedule-table thead strong, .schedule-table thead span, .schedule-table thead small { color: #111; }
+  .code-select { width: 100%; color: #111 !important; background: #fff !important; border: 0; appearance: none; text-align: center; font-size: 10pt; box-shadow: none; }
+  .code-select option { color: #111; background: #fff; }
+  .schedule-table.has-location .code-cell:not(.is-located) { opacity: 1; filter: none; }
+  .code-select.is-located { box-shadow: none; transform: none; }
+}
+
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <div><h1>守夜轮班</h1><p>民航管制单位 · 离线排班工作台</p></div>
+    </div>
+    <div class="topbar-status"><span id="save-status">本机自动保存</span><span class="offline-badge">离线可用</span><span class="version-badge">版本 2026.12.14.2</span></div>
+    <div class="primary-actions">
+      <button class="button secondary" id="continue-button" type="button">续排下一期</button>
+      <button class="button primary" id="generate-button" type="button">生成排班</button>
+    </div>
+  </header>
+
+  <nav class="workspace-nav" aria-label="工作台区域" role="tablist">
+    <button class="nav-tab active" id="tab-schedule" role="tab" aria-selected="true" aria-controls="panel-schedule" data-tab="schedule">排班工作台</button>
+    <button class="nav-tab" id="tab-people" role="tab" aria-selected="false" aria-controls="panel-people" data-tab="people">人员与代码</button>
+    <button class="nav-tab" id="tab-partners" role="tab" aria-selected="false" aria-controls="panel-partners" data-tab="partners">搭档与规则</button>
+    <button class="nav-tab" id="tab-reports" role="tab" aria-selected="false" aria-controls="panel-reports" data-tab="reports">均衡报告</button>
+    <button class="nav-tab" id="tab-validation" role="tab" aria-selected="false" aria-controls="panel-validation" data-tab="validation">约束校验 <span id="validation-count" class="count-badge">0</span></button>
+    <button class="nav-tab" id="tab-help" role="tab" aria-selected="false" aria-controls="panel-help" data-tab="help">口径说明</button>
+  </nav>
+
+  <main class="workspace">
+    <section class="tab-panel active" id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule">
+      <div class="section-heading">
+        <div><h2>排班工作台</h2><p>横列为日期，纵列为人员；每个单元格显示并可直接修改当天代码。</p></div>
+        <div class="file-actions">
+          <button class="text-button" id="csv-button" type="button">导出 CSV</button>
+          <button class="text-button" id="print-button" type="button">打印 A3</button>
+          <button class="text-button" id="backup-button" type="button">备份 JSON</button>
+          <button class="text-button" id="restore-button" type="button">恢复备份</button>
+          <input id="restore-input" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <form class="parameter-strip" id="parameters-form">
+        <label>起始日期<input id="start-date" type="date" required></label>
+        <label>生成期数<input id="periods" type="number" min="1" max="12" value="3" required></label>
+        <label>每期夜数<input id="nights-per-period" type="number" min="8" max="14" step="2" value="8" required></label>
+        <label>求解预算（毫秒）<input id="time-budget" type="number" min="500" max="60000" step="500" value="6000" required></label>
+        <label>随机种子<input id="seed" type="number" min="1" max="2147483647" value="20261214"></label>
+      </form>
+      <div class="metric-row" id="metric-row">
+        <div class="metric"><span>已排夜数</span><strong id="metric-nights">0</strong></div>
+        <div class="metric"><span>可整改违规</span><strong id="metric-violations">—</strong></div>
+        <div class="metric"><span>教员大夜</span><strong id="metric-big">待生成</strong></div>
+        <div class="metric"><span>当前相位</span><strong id="metric-phase">未锁定</strong></div>
+      </div>
+      <div class="code-locator" id="code-locator">
+        <div class="locator-label"><strong>代码定位</strong><span>可多选，高亮所有已选岗位</span></div>
+        <div class="locator-buttons" id="locator-buttons" aria-label="选择要定位的代码"></div>
+        <span class="locator-status" id="locator-status" role="status">未定位代码</span>
+      </div>
+      <div id="solver-warnings" class="warning-region" aria-live="polite"></div>
+      <div id="schedule-empty" class="empty-state">
+        <span class="empty-grid" aria-hidden="true"></span>
+        <h3>从第一期开始排班</h3>
+        <p>确认人员可值范围、搭档和规则后，生成连续班表。默认 3 期，每期 8 夜。</p>
+        <button class="button primary" id="empty-generate-button" type="button">生成 24 夜排班</button>
+      </div>
+      <div id="schedule-container" class="schedule-container" aria-live="polite"></div>
+    </section>
+
+    <section class="tab-panel" id="panel-people" role="tabpanel" aria-labelledby="tab-people" hidden>
+      <div class="section-heading"><div><h2>人员与可值代码</h2><p>修改后立即重新校验当前班表；资质简称依次为教、三、少、半。</p></div><button class="button secondary" id="reset-people-button" type="button">恢复默认人员</button></div>
+      <div class="table-shell"><table class="editor-table" id="people-table"><thead><tr><th>人员</th><th>资质</th><th>固定代码</th><th>可值代码（点击切换）</th></tr></thead><tbody></tbody></table></div>
+      <div class="section-heading compact"><div><h2>代码字典</h2><p>S1/S2 与 X1/X2 分别按同一大类判定连值；代码标识用于班表和备份，含义可编辑。</p></div></div>
+      <div class="code-dictionary" id="code-dictionary"></div>
+    </section>
+
+    <section class="tab-panel" id="panel-partners" role="tabpanel" aria-labelledby="tab-partners" hidden>
+      <div class="section-heading"><div><h2>搭档组</h2><p>反向组合自动视为同一组；J2+J3 默认必须且只能一名教员。</p></div><button class="button secondary" id="add-partner-button" type="button">新增搭档组</button></div>
+      <div class="table-shell"><table class="editor-table" id="partner-table"><thead><tr><th>代码 A</th><th>代码 B</th><th>恰好一名教员</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+      <div class="section-heading compact"><div><h2>规则开关</h2><p>每项规则都标明例外或代价。关闭规则后，当前班表会按新口径重新校验。</p></div><button class="button secondary" id="reset-rules-button" type="button">恢复默认规则</button></div>
+      <div class="rule-grid" id="rule-grid"></div>
+      <div class="fact-panel">
+        <h3>三条结构性事实</h3>
+        <ol>
+          <li>每侧必有一名教员被结构锁定。24 夜中，人数较少一头的教员在所属本族夜只能承担 S1/X1，因此固定为 12 次。</li>
+          <li>默认逐期轮换 S1/X1 的集中承担者：每期三名教员为 4:2:2，三期累计 8:8:8。换相位所需的期边界同族或大小夜连值单独列出；关闭轮换后恢复跨期锁相的 12:6:6。</li>
+          <li>教员大夜均等调整 S1+S2、X1+X2 合计，与严格交替不冲突；24 夜每侧 48 个大夜位中教员承担 36 个，放单只剩 12 个，必有一人归零。</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+      <div class="section-heading"><div><h2>公平均衡报告</h2><p>统计包含续排历史。条形长度用于同组比较，括号内为实际次数。</p></div></div>
+      <div class="report-grid">
+        <article class="report-card"><div class="report-title"><h3>教员轮转体检</h3><span>S1 / X1</span></div><div id="critical-report"></div></article>
+        <article class="report-card"><div class="report-title"><h3>教员大夜均衡体检</h3><span>含放单 0 次</span></div><div id="big-report"></div></article>
+      </div>
+      <article class="report-card wide"><div class="report-title"><h3>公平均衡明细</h3><span>代码侧 + 个人侧</span></div><div id="fairness-report"></div></article>
+    </section>
+
+    <section class="tab-panel" id="panel-validation" role="tabpanel" aria-labelledby="tab-validation" hidden>
+      <div class="section-heading"><div><h2>逐条硬约束校验</h2><p>校验器独立读取配置与班表，不复用求解器内部状态。</p></div><button class="button secondary" id="revalidate-button" type="button">立即复核</button></div>
+      <div id="validation-summary"></div>
+      <div class="validation-grid">
+        <article class="validation-column"><h3>可整改违规</h3><div id="violation-list"></div></article>
+        <article class="validation-column"><h3>结构性必然与例外</h3><div id="structural-list"></div></article>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+      <div class="section-heading"><div><h2>使用与公平口径</h2><p>所有数据只保存在当前浏览器，本应用不会发起网络请求。</p></div></div>
+      <div class="help-layout">
+        <article><h3>日常操作</h3><ol><li>在“人员与代码”确认每人资质、可值范围和固定代码。</li><li>在“搭档与规则”确认搭档和开关，返回工作台生成排班。</li><li>任意“人员 × 日期”单元格都可改派；系统会自动交换当晚代码，违规立即显示。</li><li>在“代码定位”或班表单元格点击代码，可叠加高亮多个岗位；再次点击已选代码取消。</li><li>续排会从最后一日顺延，历史纳入公平统计。CSV、打印和 JSON 均在本地完成。</li></ol></article>
+        <article><h3>为什么教员均等了，放单没有均等？</h3><p>每侧每夜两个大夜位，24 夜共 48 个。三名教员各 12 次合计 36 次，放单只能分剩余 12 次。默认结果为一名放单 0 次、其余两人各 6 次，这与放单均等在算术上互斥。</p><h3>叶青为什么单独列出？</h3><p>叶青每期有 4 个 J 夜，却只有 J1/J6/J7 三个可值 J 码，所以每期必有 1 次 J 码重复。这是资质结构决定的事实，不计入可整改违规。必要时也允许叶青连续 X3 来改善轮班。</p></article>
+      </div>
+    </section>
+  </main>
+
+  <div class="progress-overlay" id="progress-overlay" hidden>
+    <div class="progress-dialog" role="dialog" aria-modal="true" aria-labelledby="progress-title">
+      <span class="progress-radar" aria-hidden="true"></span>
+      <h2 id="progress-title">正在求解完整班表</h2>
+      <p id="progress-text">正在进行结构预检…</p>
+      <progress id="progress-bar" max="100" value="0"></progress>
+      <small>求解失败会给出原因，不会留下半成品班表。</small>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.NightWatchData = api.NightWatchData;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const codeRows = [
+    ['S1', 'S', '上半夜大夜', true, false],
+    ['S2', 'S', '上半夜大夜', true, false],
+    ['S3', 'S', '上半夜小夜', false, true],
+    ['X1', 'X', '下半夜大夜', true, false],
+    ['X2', 'X', '下半夜大夜', true, false],
+    ['X3', 'X', '下半夜小夜', false, true],
+    ['J1', 'J', '通用岗位 1', false, false],
+    ['J2', 'J', '通用岗位 2', false, false],
+    ['J3', 'J', '通用岗位 3', false, false],
+    ['J4', 'J', '通用岗位 4', false, false],
+    ['J5', 'J', '通用岗位 5', false, false],
+    ['J6', 'J', '通用岗位 6', false, false],
+    ['J7', 'J', '通用岗位 7', false, false]
+  ];
+
+  const personRows = [
+    ['荆飞', '教员', 'S1 S2 S3 J1 J2 J3 J4 J6 J7', ''],
+    ['凌世豪', '教员', 'S1 S2 S3 J1 J2 J3 J4 J6 J7', ''],
+    ['李燏', '教员', 'S1 S2 S3 J1 J2 J3 J4 J6 J7', ''],
+    ['彭澎', '放单三年以上', 'S2 S3 J1 J2 J3 J4 J6 J7', ''],
+    ['张嘉健', '放单不足三年', 'S2 S3 J2 J3 J4 J6 J7', ''],
+    ['冯振东', '放单不足三年', 'S2 S3 J2 J3 J4 J6 J7', ''],
+    ['王刚', '教员', 'X1 X2 X3 J1 J2 J3 J4 J5 J6 J7', ''],
+    ['黑妍茹', '教员', 'X1 X2 X3 J1 J2 J3 J4 J5 J6 J7', ''],
+    ['陈诗薇', '教员', 'X1 X2 X3 J1 J2 J3 J4 J5 J6 J7', ''],
+    ['曹超宁', '放单三年以上', 'X2 X3 J1 J2 J3 J4 J5 J6 J7', ''],
+    ['赵宇', '放单不足三年', 'X2 X3 J2 J3 J4 J5 J6 J7', ''],
+    ['叶青', '放单三年以上', 'J1 J6 J7 X3', ''],
+    ['梁恩凡', '半放单', 'J5', 'J5']
+  ];
+
+  const qualificationShort = {
+    '教员': '教',
+    '放单三年以上': '三',
+    '放单不足三年': '少',
+    '半放单': '半'
+  };
+
+  function createConfig() {
+    const codes = codeRows.map(row => ({
+      id: row[0], family: row[1], meaning: row[2], big: row[3], small: row[4],
+      group: row[0] === 'S1' || row[0] === 'S2' ? 'S-big' :
+        row[0] === 'X1' || row[0] === 'X2' ? 'X-big' : row[0]
+    }));
+    const people = personRows.map((row, index) => ({
+      id: 'P' + String(index + 1).padStart(2, '0'),
+      name: row[0], qualification: row[1], shortQualification: qualificationShort[row[1]],
+      codes: row[2].split(' '), fixedCode: row[3]
+    }));
+    const partnerRows = [
+      ['S1', 'S2', false], ['S3', 'J6', false], ['X1', 'X2', false],
+      ['X3', 'J3', false], ['J2', 'J4', false], ['J1', 'J5', false],
+      ['J5', 'J1', false], ['X2', 'J6', false], ['J2', 'J3', true]
+    ];
+    const partners = partnerRows.map((row, index) => ({
+      id: 'G' + String(index + 1).padStart(2, '0'), a: row[0], b: row[1], exactlyOneTeacher: row[2]
+    }));
+    return {
+      version: 1,
+      codes,
+      people,
+      partners,
+      rules: {
+        enforceQualifications: true,
+        requireTeacherForCritical: true,
+        enforceFixedCodes: true,
+        strictAlternation: true,
+        noConsecutiveSameCode: true,
+        noConsecutiveBig: true,
+        noConsecutiveSmall: true,
+        uniquePeriodJ: true,
+        forbidYoungYoung: true,
+        forbidYoungSemi: true,
+        forbidSemiSemi: true,
+        enforceExactlyOneTeacher: true,
+        allowYeQingConsecutiveX3: true,
+        equalTeacherBigNights: true,
+        rotateCriticalTeacherPhases: true
+      },
+      params: {
+        periods: 3,
+        nightsPerPeriod: 8,
+        startDate: '2026-01-05',
+        timeBudget: 6000,
+        seed: 20261214
+      }
+    };
+  }
+
+  return { NightWatchData: { createConfig, qualificationShort } };
+});
+
+</script>
+  <script>
+(function (root, factory) {
+  const data = root.NightWatchData || (typeof require === 'function' ? require('./data.js').NightWatchData : null);
+  const api = factory(data);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.NightWatchSolver = api.NightWatchSolver;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (NightWatchData) {
+  'use strict';
+
+  if (!NightWatchData) throw new Error('缺少默认数据');
+
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  const pairCost = values => {
+    const n = values.length;
+    return n < 2 ? 0 : n * sum(values.map(value => value * value)) - Math.pow(sum(values), 2);
+  };
+  const incrementCost = (values, index) => {
+    const n = values.length;
+    if (n < 2) return 0;
+    const total = sum(values);
+    return n * (2 * values[index] + 1) - 2 * total - 1;
+  };
+  const codeMap = cfg => Object.fromEntries(cfg.codes.map(code => [code.id, code]));
+  const personMap = cfg => Object.fromEntries(cfg.people.map(person => [person.id, person]));
+  const isTeacher = person => person && person.qualification === '教员';
+  const isFixed = (cfg, person) => cfg.rules.enforceFixedCodes && Boolean(person.fixedCode);
+  const isYeQingX3 = (cfg, person, previousCode, currentCode) =>
+    cfg.rules.allowYeQingConsecutiveX3 && person.name === '叶青' && previousCode === 'X3' && currentCode === 'X3';
+  const familyCode = code => code && code.family !== 'J';
+  const sideCodes = (cfg, side) => cfg.codes.filter(code => code.family === side).map(code => code.id);
+  const sidePeople = (cfg, side) => cfg.people.filter(person => person.codes.some(code => codeMap(cfg)[code] && codeMap(cfg)[code].family === side));
+  const teacherGroup = (cfg, side) => sidePeople(cfg, side).filter(isTeacher);
+  const personCodeOnNight = (night, personId) => Object.keys(night.assignments).find(code => night.assignments[code] === personId);
+
+  function makeRng(seed) {
+    let state = (Number(seed) || 1) >>> 0;
+    return function () {
+      state += 0x6D2B79F5;
+      let value = state;
+      value = Math.imul(value ^ value >>> 15, value | 1);
+      value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+      return ((value ^ value >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffled(values, rng) {
+    const result = values.slice();
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
+  function parseDate(value) {
+    const parts = String(value).split('-').map(Number);
+    return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function formatDate(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function addDays(value, days) {
+    const date = parseDate(value);
+    date.setUTCDate(date.getUTCDate() + days);
+    return formatDate(date);
+  }
+
+  function canonicalPartners(cfg) {
+    const seen = new Set();
+    const result = [];
+    for (const partner of cfg.partners) {
+      const key = [partner.a, partner.b].sort().join('+');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(partner);
+    }
+    return result;
+  }
+
+  function preflight(cfg) {
+    const errors = [];
+    if (!cfg || !Array.isArray(cfg.codes) || !Array.isArray(cfg.people)) return ['配置缺少代码或人员列表'];
+    const codes = codeMap(cfg);
+    if (cfg.codes.length !== 13 || cfg.people.length !== 13) errors.push(`需要 13 个代码与 13 名人员，当前为 ${cfg.codes.length} 个代码、${cfg.people.length} 名人员`);
+    if (new Set(cfg.codes.map(code => code.id)).size !== cfg.codes.length) errors.push('代码标识不能重复');
+    if (new Set(cfg.people.map(person => person.id)).size !== cfg.people.length) errors.push('人员标识不能重复');
+    if (new Set(cfg.people.map(person => person.name)).size !== cfg.people.length) errors.push('人员姓名不能重复');
+    for (const person of cfg.people) {
+      if (!person.codes.length) errors.push(`${person.name} 没有可值代码`);
+      for (const code of person.codes) if (!codes[code]) errors.push(`${person.name} 的可值代码 ${code} 不存在`);
+      if (person.fixedCode && !person.codes.includes(person.fixedCode)) errors.push(`${person.name} 的固定代码 ${person.fixedCode} 不在可值范围内`);
+      if (cfg.rules.strictAlternation && !isFixed(cfg, person)) {
+        const hasJ = person.codes.some(code => codes[code] && codes[code].family === 'J');
+        const families = ['S', 'X'].filter(side => person.codes.some(code => codes[code] && codes[code].family === side));
+        if (!hasJ) errors.push(`${person.name} 没有可交替的 J 码`);
+        if (families.length !== 1) errors.push(`${person.name} 需要且只能属于 S 或 X 一个本族`);
+      }
+    }
+    for (const code of cfg.codes) {
+      if (!cfg.people.some(person => person.codes.includes(code.id))) errors.push(`${code.id} 没有任何可值人员`);
+    }
+    if (cfg.rules.requireTeacherForCritical) {
+      for (const critical of ['S1', 'X1']) {
+        if (codes[critical] && !cfg.people.some(person => isTeacher(person) && person.codes.includes(critical))) errors.push(`${critical} 没有可值教员`);
+      }
+    }
+    for (const partner of cfg.partners) {
+      if (!codes[partner.a] || !codes[partner.b]) errors.push(`搭档组 ${partner.a}+${partner.b} 包含不存在的代码`);
+      if (partner.a === partner.b) errors.push(`搭档组 ${partner.a}+${partner.b} 不能使用同一代码`);
+    }
+    if (cfg.rules.strictAlternation) {
+      for (const side of ['S', 'X']) {
+        const people = sidePeople(cfg, side);
+        const always = people.filter(person => isFixed(cfg, person) && codes[person.fixedCode] && codes[person.fixedCode].family === side).length;
+        const never = people.filter(person => isFixed(cfg, person) && codes[person.fixedCode] && codes[person.fixedCode].family === 'J').length;
+        const variable = people.length - always - never;
+        const required = 3 - always;
+        if (required < 0 || variable !== required * 2) errors.push(`${side} 侧在严格交替与固定代码下无法保持每夜 3 人：请调整固定代码或关闭严格交替`);
+      }
+    }
+    return errors;
+  }
+
+  function emptyCounts(cfg, nights) {
+    const counts = Object.fromEntries(cfg.people.map(person => [person.id, Object.fromEntries(cfg.codes.map(code => [code.id, 0]))]));
+    for (const night of nights || []) {
+      for (const code of cfg.codes) {
+        const person = night.assignments[code.id];
+        if (counts[person]) counts[person][code.id]++;
+      }
+    }
+    return counts;
+  }
+
+  function analyze(cfg, nights) {
+    const counts = emptyCounts(cfg, nights);
+    const codes = {};
+    for (const code of cfg.codes) {
+      const eligible = cfg.people.filter(person => person.codes.includes(code.id)).map(person => person.id);
+      const codeCounts = Object.fromEntries(eligible.map(id => [id, counts[id][code.id]]));
+      const values = Object.values(codeCounts);
+      codes[code.id] = { eligible, counts: codeCounts, range: values.length ? Math.max(...values) - Math.min(...values) : 0, pairCost: pairCost(values) };
+    }
+    const people = {};
+    for (const person of cfg.people) {
+      const values = person.codes.map(code => counts[person.id][code]);
+      people[person.id] = { counts: clone(counts[person.id]), range: values.length ? Math.max(...values) - Math.min(...values) : 0, pairCost: pairCost(values) };
+    }
+    const critical = {};
+    const big = {};
+    for (const side of ['S', 'X']) {
+      const criticalCode = side === 'S' ? 'S1' : 'X1';
+      const teachers = teacherGroup(cfg, side).map(person => person.id);
+      const nonTeachers = sidePeople(cfg, side).filter(person => !isTeacher(person)).map(person => person.id);
+      critical[criticalCode] = {
+        teachers,
+        counts: Object.fromEntries(teachers.map(id => [id, counts[id][criticalCode]])),
+        changesEveryNight: nights.every((night, index) => index === 0 || night.assignments[criticalCode] !== nights[index - 1].assignments[criticalCode])
+      };
+      const bigCodes = side === 'S' ? ['S1', 'S2'] : ['X1', 'X2'];
+      const bigCount = id => sum(bigCodes.map(code => counts[id][code]));
+      big[side] = {
+        teachers: Object.fromEntries(teachers.map(id => [id, bigCount(id)])),
+        nonTeachers: Object.fromEntries(nonTeachers.map(id => [id, bigCount(id)])),
+        teacherValues: teachers.map(bigCount),
+        teacherEqual: new Set(teachers.map(bigCount)).size <= 1
+      };
+    }
+    return { nightCount: nights.length, counts, codes, people, critical, big };
+  }
+
+  function validate(cfg, nights) {
+    const violations = [];
+    const structural = [];
+    const codes = codeMap(cfg);
+    const people = personMap(cfg);
+    const add = (rule, message, night, person, correctable = true) => violations.push({ rule, message, night: night == null ? null : night.index, person: person || null, correctable });
+    const partners = canonicalPartners(cfg);
+
+    for (let index = 0; index < nights.length; index++) {
+      const night = { index, assignments: nights[index].assignments };
+      const assignedPeople = Object.values(night.assignments);
+      for (const code of cfg.codes) {
+        const personId = night.assignments[code.id];
+        if (!personId || !people[personId]) add('每晚代码不重不漏', `第 ${index + 1} 夜 ${code.id} 未安排有效人员`, night);
+      }
+      for (const code of Object.keys(night.assignments)) if (!codes[code]) add('每晚代码不重不漏', `第 ${index + 1} 夜含未知代码 ${code}`, night);
+      if (assignedPeople.length !== cfg.codes.length) add('每晚代码不重不漏', `第 ${index + 1} 夜只有 ${assignedPeople.length} 个代码安排`, night);
+      const duplicates = cfg.people.filter(person => assignedPeople.filter(id => id === person.id).length > 1);
+      for (const person of duplicates) add('每晚代码不重不漏', `第 ${index + 1} 夜 ${person.name} 承担多个代码`, night, person.id);
+      for (const code of cfg.codes) {
+        const person = people[night.assignments[code.id]];
+        if (!person) continue;
+        if (cfg.rules.enforceQualifications && !person.codes.includes(code.id)) add('可值范围', `第 ${index + 1} 夜 ${person.name} 不可值 ${code.id}`, night, person.id);
+        if (cfg.rules.requireTeacherForCritical && (code.id === 'S1' || code.id === 'X1') && !isTeacher(person)) add('S1/X1 教员资质', `第 ${index + 1} 夜 ${code.id} 由非教员 ${person.name} 承担`, night, person.id);
+        if (isFixed(cfg, person) && person.fixedCode !== code.id) add('固定代码', `第 ${index + 1} 夜 ${person.name} 应固定为 ${person.fixedCode}，实际为 ${code.id}`, night, person.id);
+      }
+      for (const partner of partners) {
+        const first = people[night.assignments[partner.a]];
+        const second = people[night.assignments[partner.b]];
+        if (!first || !second) continue;
+        const pair = [first, second];
+        const youngYoung = pair.every(person => person.qualification === '放单不足三年');
+        const youngSemi = pair.some(person => person.qualification === '放单不足三年') && pair.some(person => person.qualification === '半放单');
+        const semiSemi = pair.every(person => person.qualification === '半放单');
+        if ((cfg.rules.forbidYoungYoung && youngYoung) || (cfg.rules.forbidYoungSemi && youngSemi) || (cfg.rules.forbidSemiSemi && semiSemi)) {
+          add('搭档资质搭配', `第 ${index + 1} 夜 ${partner.a}+${partner.b} 为 ${first.name}（${first.shortQualification}）+${second.name}（${second.shortQualification}）`, night);
+        }
+        if (cfg.rules.enforceExactlyOneTeacher && partner.exactlyOneTeacher && pair.filter(isTeacher).length !== 1) {
+          add('J2+J3 恰好一名教员', `第 ${index + 1} 夜 ${partner.a}+${partner.b} 的教员人数为 ${pair.filter(isTeacher).length}`, night);
+        }
+      }
+    }
+
+    for (let index = 1; index < nights.length; index++) {
+      for (const person of cfg.people) {
+        const previousId = personCodeOnNight(nights[index - 1], person.id);
+        const currentId = personCodeOnNight(nights[index], person.id);
+        const previous = codes[previousId];
+        const current = codes[currentId];
+        if (!previous || !current) continue;
+        const fixed = isFixed(cfg, person);
+        const yeException = isYeQingX3(cfg, person, previousId, currentId);
+        const previousFamily = previous.family === 'J' ? 'J' : previous.family;
+        const currentFamily = current.family === 'J' ? 'J' : current.family;
+        const rotationBoundary = cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && !fixed &&
+          nights[index - 1].period !== nights[index].period;
+        const needsRotationException =
+          (cfg.rules.strictAlternation && previousFamily === currentFamily && !yeException) ||
+          (cfg.rules.noConsecutiveSameCode && previous.group === current.group && !yeException) ||
+          (cfg.rules.noConsecutiveBig && previous.big && current.big) ||
+          (cfg.rules.noConsecutiveSmall && previous.small && current.small && !yeException);
+        if (rotationBoundary && needsRotationException) {
+          structural.push({
+            rule: '集中岗位跨期轮换',
+            message: `第 ${index}→${index + 1} 夜 ${person.name} 为 ${previousId}→${currentId}，用于更换下一期集中 S1/X1 的教员并重接相位；期内严格交替不受影响`,
+            person: person.id,
+            correctable: false
+          });
+          continue;
+        }
+        if (cfg.rules.strictAlternation && !fixed && previousFamily === currentFamily && !yeException) {
+          add('本族与 J 严格交替', `第 ${index}→${index + 1} 夜 ${person.name} 连续为 ${currentFamily} 族（${previousId}→${currentId}）`, nights[index], person.id);
+        }
+        if (cfg.rules.noConsecutiveSameCode && !fixed && previous.group === current.group && !yeException) {
+          add('同一大类代码不连值', `第 ${index}→${index + 1} 夜 ${person.name} 连值同大类 ${previousId}→${currentId}`, nights[index], person.id);
+        }
+        if (cfg.rules.noConsecutiveBig && previous.big && current.big) {
+          add('大夜不连续', `第 ${index}→${index + 1} 夜 ${person.name} 连值大夜 ${previousId}→${currentId}`, nights[index], person.id);
+        }
+        if (cfg.rules.noConsecutiveSmall && previous.small && current.small && !yeException) {
+          add('小夜不连续', `第 ${index}→${index + 1} 夜 ${person.name} 连值小夜 ${previousId}→${currentId}`, nights[index], person.id);
+        }
+      }
+    }
+
+    const periods = new Map();
+    for (const night of nights) {
+      const period = night.period == null ? Math.floor(night.index / cfg.params.nightsPerPeriod) : night.period;
+      if (!periods.has(period)) periods.set(period, []);
+      periods.get(period).push(night);
+    }
+    if (cfg.rules.uniquePeriodJ) {
+      for (const [period, rows] of periods) {
+        for (const person of cfg.people) {
+          if (isFixed(cfg, person)) continue;
+          const assigned = rows.map(night => personCodeOnNight(night, person.id)).filter(code => codes[code] && codes[code].family === 'J');
+          const duplicates = assigned.length - new Set(assigned).size;
+          if (duplicates <= 0) continue;
+          const eligibleJ = person.codes.filter(code => codes[code] && codes[code].family === 'J').length;
+          const unavoidable = Math.max(0, assigned.length - eligibleJ);
+          const structuralCount = Math.min(duplicates, unavoidable);
+          if (structuralCount > 0) structural.push({
+            rule: '结构性 J 码重复',
+            message: `第 ${period + 1} 期 ${person.name} 有 ${assigned.length} 个 J 夜、仅 ${eligibleJ} 个可值 J 码，${structuralCount} 次重复由资质结构必然产生`,
+            person: person.id,
+            correctable: false
+          });
+          if (duplicates > unavoidable) add('期内 J 码不重样', `第 ${period + 1} 期 ${person.name} 有 ${duplicates - unavoidable} 次可避免的 J 码重复`, rows[0], person.id);
+        }
+      }
+    }
+    return { passes: violations.length === 0, violations, structural };
+  }
+
+  function combinations(values, count) {
+    const result = [];
+    function visit(start, selected) {
+      if (selected.length === count) {
+        result.push(selected.slice());
+        return;
+      }
+      for (let index = start; index <= values.length - (count - selected.length); index++) {
+        selected.push(values[index]);
+        visit(index + 1, selected);
+        selected.pop();
+      }
+    }
+    visit(0, []);
+    return result;
+  }
+
+  function enumeratePhases(cfg) {
+    const codes = codeMap(cfg);
+    const sidePhaseLists = {};
+    for (const side of ['S', 'X']) {
+      const people = sidePeople(cfg, side);
+      const always = people.filter(person => isFixed(cfg, person) && codes[person.fixedCode] && codes[person.fixedCode].family === side);
+      const never = people.filter(person => isFixed(cfg, person) && codes[person.fixedCode] && codes[person.fixedCode].family === 'J');
+      const variable = people.filter(person => !always.includes(person) && !never.includes(person));
+      const activeCount = 3 - always.length;
+      const combos = combinations(variable, Math.max(0, activeCount));
+      sidePhaseLists[side] = combos.map(combo => {
+        const active = new Set([...always, ...combo].map(person => person.id));
+        const bits = {};
+        for (const person of people) {
+          if (never.includes(person)) bits[person.id] = 1;
+          else if (always.includes(person)) bits[person.id] = 0;
+          else bits[person.id] = active.has(person.id) ? 0 : 1;
+        }
+        return bits;
+      }).filter(bits => {
+        for (const parity of [0, 1]) {
+          const active = people.filter(person => (bits[person.id] === 0) === (parity === 0));
+          if (cfg.rules.requireTeacherForCritical && !active.some(isTeacher)) return false;
+        }
+        return true;
+      });
+    }
+    const phases = [];
+    for (const sBits of sidePhaseLists.S) {
+      for (const xBits of sidePhaseLists.X) phases.push({ bits: Object.assign({}, sBits, xBits), key: Object.keys(sBits).map(id => sBits[id]).join('') + '-' + Object.keys(xBits).map(id => xBits[id]).join('') });
+    }
+    return phases;
+  }
+
+  function inferNextPhase(cfg, history) {
+    if (!history.length) return null;
+    const last = history[history.length - 1];
+    const bits = {};
+    for (const person of cfg.people) {
+      if (isFixed(cfg, person)) continue;
+      const code = codeMap(cfg)[personCodeOnNight(last, person.id)];
+      if (!code) continue;
+      const lastFamily = code.family === 'J' ? 'J' : code.family;
+      const nextFamily = cfg.rules.strictAlternation ? (lastFamily === 'J' ? code.family === 'J' && person.codes.some(id => codeMap(cfg)[id].family === 'S') ? 'S' : 'X' : 'J') : lastFamily;
+      bits[person.id] = nextFamily === 'J' ? 1 : 0;
+    }
+    return bits;
+  }
+
+  function rankPhases(cfg, context) {
+    const phases = context.phases || enumeratePhases(cfg);
+    const counts = context.counts || emptyCounts(cfg, []);
+    const nights = context.nightsPerPeriod || cfg.params.nightsPerPeriod;
+    const rng = context.rng || makeRng(1);
+    const previous = context.previous;
+    for (const phase of phases) {
+      let score = rng() * 0.001;
+      for (const side of ['S', 'X']) {
+        const critical = side === 'S' ? 'S1' : 'X1';
+        const teachers = teacherGroup(cfg, side);
+        const predicted = teachers.map(person => counts[person.id][critical]);
+        for (let parity = 0; parity < 2; parity++) {
+          const active = sidePeople(cfg, side).filter(person => (phase.bits[person.id] === 0) === (parity === 0));
+          const activeTeachers = active.filter(isTeacher);
+          if (activeTeachers.length === 1) predicted[teachers.indexOf(activeTeachers[0])] += nights / 2;
+          else if (activeTeachers.length === 2) {
+            predicted[teachers.indexOf(activeTeachers[0])] += nights / 4;
+            predicted[teachers.indexOf(activeTeachers[1])] += nights / 4;
+          }
+          const jPeople = sidePeople(cfg, side).filter(person => !active.includes(person));
+          const youngOnJ = jPeople.filter(person => person.qualification === '放单不足三年').length;
+          const criticalHolderOptions = active.filter(person => person.codes.includes(side === 'S' ? 'S2' : 'X2') && person.qualification === '放单不足三年');
+          if (youngOnJ >= 2 && criticalHolderOptions.length) score += 80 * youngOnJ;
+          if (previous) {
+            for (const person of active) {
+              const previousCode = codeMap(cfg)[personCodeOnNight(previous, person.id)];
+              if (previousCode && previousCode.family === side) score += previousCode.big ? 500 : 30;
+            }
+          }
+        }
+        score += pairCost(predicted) * 12;
+      }
+      phase.score = score;
+    }
+    return phases.sort((a, b) => a.score - b.score);
+  }
+
+  function assignmentAllowed(cfg, person, code, previousNight, allowPhaseRotation = false) {
+    if (!person || !code) return false;
+    if (cfg.rules.enforceQualifications && !person.codes.includes(code.id)) return false;
+    if (isFixed(cfg, person) && person.fixedCode !== code.id) return false;
+    if (cfg.rules.requireTeacherForCritical && (code.id === 'S1' || code.id === 'X1') && !isTeacher(person)) return false;
+    if (!previousNight) return true;
+    if (allowPhaseRotation) return true;
+    const previousId = personCodeOnNight(previousNight, person.id);
+    const previous = codeMap(cfg)[previousId];
+    if (!previous) return true;
+    const yeException = isYeQingX3(cfg, person, previousId, code.id);
+    if (cfg.rules.strictAlternation && !isFixed(cfg, person) && !yeException) {
+      const previousFamily = previous.family === 'J' ? 'J' : previous.family;
+      const currentFamily = code.family === 'J' ? 'J' : code.family;
+      if (previousFamily === currentFamily) return false;
+    }
+    if (cfg.rules.noConsecutiveSameCode && !isFixed(cfg, person) && previous.group === code.group && !yeException) return false;
+    if (cfg.rules.noConsecutiveBig && previous.big && code.big) return false;
+    if (cfg.rules.noConsecutiveSmall && previous.small && code.small && !yeException) return false;
+    return true;
+  }
+
+  function pairAllowed(cfg, assignments, people, partner) {
+    const first = people[assignments[partner.a]];
+    const second = people[assignments[partner.b]];
+    if (!first || !second) return true;
+    const pair = [first, second];
+    if (cfg.rules.forbidYoungYoung && pair.every(person => person.qualification === '放单不足三年')) return false;
+    if (cfg.rules.forbidYoungSemi && pair.some(person => person.qualification === '放单不足三年') && pair.some(person => person.qualification === '半放单')) return false;
+    if (cfg.rules.forbidSemiSemi && pair.every(person => person.qualification === '半放单')) return false;
+    if (cfg.rules.enforceExactlyOneTeacher && partner.exactlyOneTeacher && pair.filter(isTeacher).length !== 1) return false;
+    return true;
+  }
+
+  function partnersAllowed(cfg, assignments, people) {
+    return canonicalPartners(cfg).every(partner => pairAllowed(cfg, assignments, people, partner));
+  }
+
+  function assignmentScore(cfg, counts, person, code) {
+    const eligible = cfg.people.filter(item => item.codes.includes(code.id));
+    const codeValues = eligible.map(item => counts[item.id][code.id]);
+    let score = incrementCost(codeValues, eligible.indexOf(person)) * 3;
+    const personValues = person.codes.map(codeId => counts[person.id][codeId]);
+    score += incrementCost(personValues, person.codes.indexOf(code.id)) * 1.5;
+    if (isTeacher(person) && familyCode(code)) {
+      const teachers = teacherGroup(cfg, code.family);
+      if (code.big && cfg.rules.equalTeacherBigNights) {
+        const bigCodes = sideCodes(cfg, code.family).filter(codeId => codeMap(cfg)[codeId].big);
+        const values = teachers.map(teacher => sum(bigCodes.map(codeId => counts[teacher.id][codeId])));
+        score += incrementCost(values, teachers.indexOf(person)) * 700;
+      }
+      if (code.id === 'S1' || code.id === 'X1') {
+        const values = teachers.map(teacher => counts[teacher.id][code.id]);
+        score += incrementCost(values, teachers.indexOf(person)) * 80;
+      }
+    }
+    return score;
+  }
+
+  function criticalTargetsForPhase(cfg, phase, counts, nightsPerPeriod) {
+    const targets = {};
+    for (const side of ['S', 'X']) {
+      const critical = side === 'S' ? 'S1' : 'X1';
+      for (let parity = 0; parity < 2; parity++) {
+        const teachers = activePeopleForPhase(cfg, phase, side, parity).filter(isTeacher);
+        if (teachers.length === 1) targets[teachers[0].id] = counts[teachers[0].id][critical] + nightsPerPeriod / 2;
+        else if (teachers.length === 2) for (const teacher of teachers) targets[teacher.id] = counts[teacher.id][critical] + nightsPerPeriod / 4;
+      }
+    }
+    return targets;
+  }
+
+  function activePeopleForPhase(cfg, phase, side, parity) {
+    return sidePeople(cfg, side).filter(person => {
+      if (isFixed(cfg, person)) {
+        const fixed = codeMap(cfg)[person.fixedCode];
+        return fixed && fixed.family === side;
+      }
+      return (phase[person.id] === 0) === (parity === 0);
+    });
+  }
+
+  function familyCandidates(cfg, context, side, active, parity) {
+    const codes = codeMap(cfg);
+    const people = personMap(cfg);
+    const codesToPlace = sideCodes(cfg, side);
+    const critical = side === 'S' ? 'S1' : 'X1';
+    const orderedCodes = [critical, ...codesToPlace.filter(code => code !== critical && codes[code].big), ...codesToPlace.filter(code => code !== critical && !codes[code].big)];
+    const activeTeachers = active.filter(isTeacher);
+    const results = [];
+    const assignments = Object.assign({}, context.baseAssignments || {});
+    let score = 0;
+    function visit(codeIndex, remaining) {
+      if (codeIndex === orderedCodes.length) {
+        if (!partnersAllowed(cfg, assignments, people)) return;
+        results.push({ assignments: clone(assignments), score });
+        return;
+      }
+      const code = codes[orderedCodes[codeIndex]];
+      for (const person of shuffled(remaining, context.rng)) {
+        if (context.criticalTargets && context.criticalTargets[person.id] != null && context.counts[person.id][code.id] >= context.criticalTargets[person.id]) continue;
+        if (cfg.rules.equalTeacherBigNights && code.big && activeTeachers.length === 2 && !isTeacher(person)) continue;
+        if (!assignmentAllowed(cfg, person, code, context.previous, context.allowPhaseRotation)) continue;
+        assignments[code.id] = person.id;
+        const delta = assignmentScore(cfg, context.counts, person, code);
+        score += delta;
+        visit(codeIndex + 1, remaining.filter(item => item !== person));
+        score -= delta;
+        delete assignments[code.id];
+      }
+    }
+    visit(0, active);
+    return results;
+  }
+
+  function structuralAllowance(cfg, person, nightsPerPeriod) {
+    const codes = codeMap(cfg);
+    const eligibleJ = person.codes.filter(code => codes[code] && codes[code].family === 'J').length;
+    return Math.max(0, Math.ceil(nightsPerPeriod / 2) - eligibleJ);
+  }
+
+  function jCandidates(cfg, context, familyCandidate) {
+    const codes = codeMap(cfg);
+    const people = personMap(cfg);
+    const assignments = clone(familyCandidate.assignments);
+    const assigned = new Set(Object.values(assignments));
+    const jPeople = cfg.people.filter(person => !assigned.has(person.id));
+    const solutions = [];
+    let bestScore = Infinity;
+    let visited = 0;
+    const repeats = {};
+
+    function visit(remaining, score) {
+      if (score >= bestScore && solutions.length >= 4) return;
+      if (++visited > 5000) return;
+      if (!remaining.length) {
+        if (!partnersAllowed(cfg, assignments, people)) return;
+        const avoidable = Object.keys(repeats).reduce((total, personId) => {
+          const person = people[personId];
+          return total + (structuralAllowance(cfg, person, context.nightsPerPeriod) === 0 ? repeats[personId] : 0);
+        }, 0);
+        const finalScore = score + avoidable * 10000;
+        if (solutions.length < 4 || finalScore < bestScore) {
+          solutions.push({ assignments: clone(assignments), score: finalScore, repeats: clone(repeats) });
+          solutions.sort((a, b) => a.score - b.score);
+          if (solutions.length > 4) solutions.pop();
+          bestScore = solutions[solutions.length - 1].score;
+        }
+        return;
+      }
+      let chosen = null;
+      let chosenOptions = null;
+      for (const person of remaining) {
+        const options = [];
+        for (const codeId of person.codes) {
+          const code = codes[codeId];
+          if (!code || code.family !== 'J') continue;
+          if (assignments[codeId]) continue;
+          if (isFixed(cfg, person) && person.fixedCode !== codeId) continue;
+          if (!assignmentAllowed(cfg, person, code, context.previous, context.allowPhaseRotation)) continue;
+          const duplicate = (context.usedJ[person.id][codeId] || 0) > 0;
+          const allowance = structuralAllowance(cfg, person, context.nightsPerPeriod);
+          const currentRepeats = context.repeats[person.id] + (repeats[person.id] || 0);
+          let allowed = !duplicate;
+          if (duplicate && context.relaxLevel === 0) allowed = currentRepeats < allowance;
+          if (duplicate && context.relaxLevel === 1) allowed = person.id === context.relaxPerson || currentRepeats < allowance;
+          if (duplicate && context.relaxLevel >= 2) allowed = true;
+          if (!allowed) continue;
+          assignments[codeId] = person.id;
+          const partnerOk = partnersAllowed(cfg, assignments, people);
+          delete assignments[codeId];
+          if (!partnerOk) continue;
+          const delta = assignmentScore(cfg, context.counts, person, code) + (duplicate ? 1200 : 0);
+          options.push({ person, code, duplicate, delta });
+        }
+        if (!options.length) return;
+        if (!chosen || options.length < chosenOptions.length) {
+          chosen = person;
+          chosenOptions = options;
+        }
+      }
+      chosenOptions.sort((a, b) => a.delta - b.delta || (context.rng() - 0.5));
+      for (const option of chosenOptions) {
+        assignments[option.code.id] = chosen.id;
+        if (option.duplicate) repeats[chosen.id] = (repeats[chosen.id] || 0) + 1;
+        visit(remaining.filter(person => person !== chosen), score + option.delta);
+        if (option.duplicate) repeats[chosen.id]--;
+        delete assignments[option.code.id];
+      }
+    }
+    visit(jPeople, familyCandidate.score);
+    return solutions;
+  }
+
+  function nightCandidates(cfg, context) {
+    const parity = context.nightInPeriod % 2;
+    const sActive = activePeopleForPhase(cfg, context.phase, 'S', parity);
+    const xActive = activePeopleForPhase(cfg, context.phase, 'X', parity);
+    if (sActive.length !== 3 || xActive.length !== 3) return [];
+    const sCandidates = familyCandidates(cfg, context, 'S', sActive, parity);
+    const xCandidates = familyCandidates(cfg, context, 'X', xActive, parity);
+    const candidates = [];
+    for (const sCandidate of sCandidates) {
+      for (const xCandidate of xCandidates) {
+        const combined = {
+          assignments: Object.assign({}, sCandidate.assignments, xCandidate.assignments),
+          score: sCandidate.score + xCandidate.score
+        };
+        if (!partnersAllowed(cfg, combined.assignments, personMap(cfg))) continue;
+        candidates.push(...jCandidates(cfg, context, combined));
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    return candidates.slice(0, context.candidateLimit || 60);
+  }
+
+  function createPeriodContext(cfg, counts, phase, previous, period, nightsPerPeriod, rng, deadline, relaxLevel) {
+    const people = cfg.people;
+    const eligible = people.filter(person => !isFixed(cfg, person) && structuralAllowance(cfg, person, nightsPerPeriod) === 0);
+    eligible.sort((a, b) => a.codes.length - b.codes.length);
+    return {
+      phase, previous, period, nightsPerPeriod, rng, deadline, relaxLevel,
+      relaxPerson: eligible.length ? eligible[0].id : null,
+      counts,
+      usedJ: Object.fromEntries(people.map(person => [person.id, {}])),
+      repeats: Object.fromEntries(people.map(person => [person.id, 0])),
+      nightInPeriod: 0
+    };
+  }
+
+  function applyCandidate(context, candidate) {
+    for (const codeId of Object.keys(candidate.assignments)) {
+      const personId = candidate.assignments[codeId];
+      context.counts[personId][codeId]++;
+    }
+    for (const personId of Object.keys(context.usedJ)) {
+      const codeId = personCodeOnNight({ assignments: candidate.assignments }, personId);
+      if (codeId && codeId[0] === 'J') {
+        if (context.usedJ[personId][codeId]) context.repeats[personId]++;
+        context.usedJ[personId][codeId] = (context.usedJ[personId][codeId] || 0) + 1;
+      }
+    }
+  }
+
+  function undoCandidate(context, candidate) {
+    for (const codeId of Object.keys(candidate.assignments)) {
+      const personId = candidate.assignments[codeId];
+      context.counts[personId][codeId]--;
+    }
+    for (const personId of Object.keys(context.usedJ)) {
+      const codeId = personCodeOnNight({ assignments: candidate.assignments }, personId);
+      if (codeId && codeId[0] === 'J') {
+        context.usedJ[personId][codeId]--;
+        const candidateRepeats = candidate.repeats[personId] || 0;
+        if (candidateRepeats) context.repeats[personId] -= candidateRepeats;
+      }
+    }
+  }
+
+  function periodValidation(cfg, rows, previous) {
+    const report = validate(cfg, previous ? [previous, ...rows] : rows);
+    return {
+      avoidable: report.violations.filter(item => item.rule === '期内 J 码不重样').length,
+      other: report.violations.filter(item => item.rule !== '期内 J 码不重样').length
+    };
+  }
+
+  function repairPeriod(cfg, rows, previous, alternatives) {
+    for (let step = 0; step < 80; step++) {
+      const current = periodValidation(cfg, rows, previous);
+      if (current.other) return false;
+      if (current.avoidable === 0) return true;
+      let improved = false;
+      for (let index = 0; index < rows.length && !improved; index++) {
+        const jCodes = cfg.codes.filter(code => code.family === 'J').map(code => code.id);
+        for (let firstIndex = 0; firstIndex < jCodes.length && !improved; firstIndex++) {
+          for (let secondIndex = firstIndex + 1; secondIndex < jCodes.length && !improved; secondIndex++) {
+            const firstCode = jCodes[firstIndex];
+            const secondCode = jCodes[secondIndex];
+            const snapshot = clone(rows[index].assignments);
+            const swapRows = previous ? [previous, ...rows] : rows;
+            const swapIndex = previous ? index + 1 : index;
+            if (!swapAllowed(cfg, swapRows, swapIndex, firstCode, secondCode)) continue;
+            const next = periodValidation(cfg, rows, previous);
+            if (next.other === 0 && next.avoidable < current.avoidable) improved = true;
+            else rows[index].assignments = snapshot;
+          }
+        }
+      }
+      if (improved) continue;
+      for (let index = 0; index < rows.length && !improved; index++) {
+        const snapshot = clone(rows[index].assignments);
+        for (const candidate of alternatives[index] || []) {
+          if (candidate.assignments.S1 !== snapshot.S1 || candidate.assignments.X1 !== snapshot.X1) continue;
+          rows[index].assignments = clone(candidate.assignments);
+          const next = periodValidation(cfg, rows, previous);
+          if (next.other === 0 && next.avoidable < current.avoidable) {
+            improved = true;
+            break;
+          }
+        }
+        if (!improved) rows[index].assignments = snapshot;
+      }
+      if (!improved) return false;
+    }
+    return periodValidation(cfg, rows, previous).avoidable === 0;
+  }
+
+  function* buildPeriod(cfg, options) {
+    const reusePreviousPeriod = () => {
+      if ((!cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) || (cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases) || !options.previousPeriod || options.previousPeriod.length !== options.nightsPerPeriod) return null;
+      const reused = options.previousPeriod.map((night, nightInPeriod) => ({
+        index: options.startIndex + nightInPeriod,
+        period: options.period,
+        nightInPeriod: nightInPeriod + 1,
+        date: addDays(options.startDate, nightInPeriod),
+        assignments: clone(night.assignments)
+      }));
+      const report = validate(cfg, options.previous ? [options.previous, ...reused] : reused);
+      if (report.violations.length) return null;
+      for (const night of reused) for (const codeId of Object.keys(night.assignments)) options.counts[night.assignments[codeId]][codeId]++;
+      return reused;
+    };
+    if (Date.now() + 200 >= options.deadline) {
+      const reused = reusePreviousPeriod();
+      if (reused) return reused;
+    }
+    if (options.allowPhaseRotation) return yield* buildPeriodLegacy(cfg, options);
+    const table = [];
+    for (let parity = 0; parity < 2; parity++) {
+      const context = createPeriodContext(cfg, options.counts, options.phase, parity === 0 ? options.previous : null, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
+      context.nightInPeriod = parity;
+      context.allowPhaseRotation = Boolean(options.allowPhaseRotation && parity === 0);
+      context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+      context.candidateLimit = 200;
+      table[parity] = nightCandidates(cfg, context);
+    }
+    const rows = [];
+    const usedJ = Object.fromEntries(cfg.people.map(person => [person.id, {}]));
+    const repeats = Object.fromEntries(cfg.people.map(person => [person.id, 0]));
+    let nodes = 0;
+
+    function candidateAllowed(candidate) {
+      for (const person of cfg.people) {
+        if (isFixed(cfg, person)) continue;
+        const codeId = personCodeOnNight(candidate, person.id);
+        if (!codeId || codeId[0] !== 'J') continue;
+        if (!usedJ[person.id][codeId]) continue;
+        const allowance = structuralAllowance(cfg, person, options.nightsPerPeriod);
+        if (options.relaxLevel === 0 && repeats[person.id] >= allowance) return false;
+        if (options.relaxLevel === 1 && person.id !== contextRelaxPerson(cfg, options.nightsPerPeriod) && repeats[person.id] >= allowance) return false;
+      }
+      return true;
+    }
+
+    function apply(candidate) {
+      for (const codeId of Object.keys(candidate.assignments)) options.counts[candidate.assignments[codeId]][codeId]++;
+      for (const person of cfg.people) {
+        const codeId = personCodeOnNight(candidate, person.id);
+        if (!codeId || codeId[0] !== 'J') continue;
+        if (usedJ[person.id][codeId]) repeats[person.id]++;
+        usedJ[person.id][codeId] = (usedJ[person.id][codeId] || 0) + 1;
+      }
+    }
+
+    function undo(candidate) {
+      for (const codeId of Object.keys(candidate.assignments)) options.counts[candidate.assignments[codeId]][codeId]--;
+      for (const person of cfg.people) {
+        const codeId = personCodeOnNight(candidate, person.id);
+        if (!codeId || codeId[0] !== 'J') continue;
+        if (usedJ[person.id][codeId] > 1) repeats[person.id]--;
+        usedJ[person.id][codeId]--;
+      }
+    }
+
+    function* search(nightInPeriod) {
+      if (nightInPeriod === options.nightsPerPeriod) return true;
+      if (Date.now() > options.deadline) {
+        const error = new Error('PHASE_TIMEOUT');
+        error.timeout = true;
+        throw error;
+      }
+      const candidates = table[nightInPeriod % 2];
+      yield { type: 'night', period: options.period, night: nightInPeriod + 1, candidates: candidates.length, relaxLevel: options.relaxLevel };
+      for (const candidate of candidates) {
+        if (++nodes % 200 === 0 && Date.now() > options.deadline) {
+          const error = new Error('PHASE_TIMEOUT');
+          error.timeout = true;
+          throw error;
+        }
+        if (!candidateAllowed(candidate)) continue;
+        apply(candidate);
+        rows.push({
+          index: options.startIndex + nightInPeriod,
+          period: options.period,
+          nightInPeriod: nightInPeriod + 1,
+          date: addDays(options.startDate, nightInPeriod),
+          assignments: clone(candidate.assignments)
+        });
+        if (yield* search(nightInPeriod + 1)) return true;
+        rows.pop();
+        undo(candidate);
+      }
+      return false;
+    }
+
+    let success = false;
+    try {
+      success = yield* search(0);
+    } catch (error) {
+      for (let index = rows.length - 1; index >= 0; index--) undo({ assignments: rows[index].assignments });
+      const reused = reusePreviousPeriod();
+      if (reused) return reused;
+      throw error;
+    }
+    if (success) return rows;
+    const reused = reusePreviousPeriod();
+    if (reused) return reused;
+    if (options.allowBacktrack) return yield* buildPeriodLegacy(cfg, options);
+    return null;
+  }
+
+  function contextRelaxPerson(cfg, nightsPerPeriod) {
+    const eligible = cfg.people.filter(person => !isFixed(cfg, person) && structuralAllowance(cfg, person, nightsPerPeriod) === 0);
+    eligible.sort((a, b) => a.codes.length - b.codes.length);
+    return eligible.length ? eligible[0].id : null;
+  }
+
+  function* buildPeriodLegacy(cfg, options) {
+    const fastContext = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
+    fastContext.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    const fastRows = [];
+    const alternatives = [];
+    let fastComplete = true;
+    for (let nightInPeriod = 0; nightInPeriod < options.nightsPerPeriod; nightInPeriod++) {
+      if (Date.now() > options.deadline) { fastComplete = false; break; }
+      fastContext.nightInPeriod = nightInPeriod;
+      fastContext.allowPhaseRotation = Boolean(options.allowPhaseRotation && nightInPeriod === 0);
+      fastContext.previous = nightInPeriod ? fastRows[nightInPeriod - 1] : options.previous;
+      const candidates = nightCandidates(cfg, fastContext);
+      yield { type: 'night', period: options.period, night: nightInPeriod + 1, candidates: candidates.length, relaxLevel: options.relaxLevel };
+      if (!candidates.length) { fastComplete = false; break; }
+      const candidate = candidates[0];
+      alternatives.push(candidates);
+      applyCandidate(fastContext, candidate);
+      fastRows.push({
+        index: options.startIndex + nightInPeriod,
+        period: options.period,
+        nightInPeriod: nightInPeriod + 1,
+        date: addDays(options.startDate, nightInPeriod),
+        assignments: clone(candidate.assignments)
+      });
+    }
+    if (fastComplete && repairPeriod(cfg, fastRows, options.previous, alternatives)) {
+      for (let index = 0; index < fastRows.length; index++) {
+        const original = alternatives[index][0].assignments;
+        for (const codeId of Object.keys(original)) {
+          const before = original[codeId];
+          const after = fastRows[index].assignments[codeId];
+          if (before !== after) {
+            options.counts[before][codeId]--;
+            options.counts[after][codeId]++;
+          }
+        }
+      }
+      return fastRows;
+    }
+    for (let index = fastRows.length - 1; index >= 0; index--) {
+      undoCandidate(fastContext, alternatives[index][0]);
+    }
+    if (!options.allowBacktrack) return null;
+
+    const context = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, options.relaxLevel);
+    context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    const rows = [];
+    let nodes = 0;
+    function* search(nightInPeriod, previous) {
+      if (nightInPeriod === options.nightsPerPeriod) return true;
+      if (Date.now() > context.deadline) {
+        const error = new Error('PHASE_TIMEOUT');
+        error.timeout = true;
+        throw error;
+      }
+      context.nightInPeriod = nightInPeriod;
+      context.allowPhaseRotation = Boolean(options.allowPhaseRotation && nightInPeriod === 0);
+      context.previous = previous;
+      const candidates = nightCandidates(cfg, context);
+      yield { type: 'night', period: options.period, night: nightInPeriod + 1, candidates: candidates.length, relaxLevel: options.relaxLevel };
+      for (const candidate of candidates) {
+        if (++nodes % 100 === 0 && Date.now() > context.deadline) {
+          const error = new Error('PHASE_TIMEOUT');
+          error.timeout = true;
+          throw error;
+        }
+        applyCandidate(context, candidate);
+        const night = {
+          index: options.startIndex + nightInPeriod,
+          period: options.period,
+          nightInPeriod: nightInPeriod + 1,
+          date: addDays(options.startDate, nightInPeriod),
+          assignments: clone(candidate.assignments)
+        };
+        rows.push(night);
+        if (yield* search(nightInPeriod + 1, night)) return true;
+        rows.pop();
+        undoCandidate(context, candidate);
+      }
+      return false;
+    }
+    const success = yield* search(0, options.previous);
+    return success ? rows : null;
+  }
+
+  function swapAllowed(cfg, nights, index, firstCode, secondCode) {
+    const night = nights[index];
+    const people = personMap(cfg);
+    const codes = codeMap(cfg);
+    const first = people[night.assignments[firstCode]];
+    const second = people[night.assignments[secondCode]];
+    if (!first || !second || first === second) return false;
+    const nextAssignments = clone(night.assignments);
+    nextAssignments[firstCode] = second.id;
+    nextAssignments[secondCode] = first.id;
+    if (!partnersAllowed(cfg, nextAssignments, people)) return false;
+    for (const [person, code] of [[first, codes[secondCode]], [second, codes[firstCode]]]) {
+      if (!assignmentAllowed(cfg, person, code, nights[index - 1])) return false;
+      if (nights[index + 1]) {
+        const nextPersonCode = codes[personCodeOnNight(nights[index + 1], person.id)];
+        const synthetic = { assignments: {} };
+        synthetic.assignments[code.id] = person.id;
+        if (!assignmentAllowed(cfg, person, nextPersonCode, synthetic)) return false;
+      }
+    }
+    night.assignments = nextAssignments;
+    return true;
+  }
+
+  function balanceTeacherBig(cfg, nights) {
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      for (let index = 0; index < nights.length; index++) {
+        for (const side of ['S', 'X']) {
+          if (!cfg.rules.equalTeacherBigNights) continue;
+          const teachers = teacherGroup(cfg, side);
+          const bigCodes = side === 'S' ? ['S1', 'S2'] : ['X1', 'X2'];
+          const secondBig = bigCodes[1];
+          const small = side === 'S' ? 'S3' : 'X3';
+          const values = () => teachers.map(person => nights.filter(night => bigCodes.some(code => night.assignments[code] === person.id)).length);
+          const deficit = counts => sum(counts.map(value => Math.max(...counts) - value));
+          const before = values();
+          const snapshot = clone(nights[index].assignments);
+          if (swapAllowed(cfg, nights, index, secondBig, small)) {
+            const after = values();
+            if (deficit(after) < deficit(before)) changed = true;
+            else nights[index].assignments = snapshot;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+  }
+
+  function balanceCriticalCodes(cfg, nights) {
+    for (const side of ['S', 'X']) {
+      const critical = side === 'S' ? 'S1' : 'X1';
+      const secondBig = side === 'S' ? 'S2' : 'X2';
+      const teachers = teacherGroup(cfg, side);
+      const values = () => teachers.map(person => nights.filter(night => night.assignments[critical] === person.id).length);
+      const canRotate = cfg.rules.rotateCriticalTeacherPhases || !cfg.rules.strictAlternation;
+      if (!canRotate) continue;
+      const seen = new Set();
+      let bestCost = pairCost(values());
+      let bestAssignments = nights.map(night => clone(night.assignments));
+
+      function search(depth) {
+        const currentValues = values();
+        const currentCost = pairCost(currentValues);
+        if (currentCost < bestCost) {
+          bestCost = currentCost;
+          bestAssignments = nights.map(night => clone(night.assignments));
+        }
+        if (currentCost === 0) return true;
+        if (depth >= 12) return false;
+        const signature = currentValues.join(',');
+        if (seen.has(signature)) return false;
+        seen.add(signature);
+        const actions = [];
+        for (let index = 0; index < nights.length; index++) {
+          const first = personMap(cfg)[nights[index].assignments[critical]];
+          const second = personMap(cfg)[nights[index].assignments[secondBig]];
+          if (!isTeacher(first) || !isTeacher(second)) continue;
+          const snapshot = clone(nights[index].assignments);
+          if (!swapAllowed(cfg, nights, index, critical, secondBig)) continue;
+          const after = values();
+          actions.push({ index, snapshot, cost: pairCost(after), signature: after.join(',') });
+          nights[index].assignments = snapshot;
+        }
+        actions.sort((a, b) => a.cost - b.cost);
+        for (const action of actions) {
+          if (seen.has(action.signature)) continue;
+          if (!swapAllowed(cfg, nights, action.index, critical, secondBig)) continue;
+          if (search(depth + 1)) return true;
+          nights[action.index].assignments = action.snapshot;
+        }
+        return false;
+      }
+
+      search(0);
+      if (pairCost(values()) !== 0) {
+        for (let index = 0; index < nights.length; index++) nights[index].assignments = bestAssignments[index];
+      }
+    }
+  }
+
+  function boundaryPhasePossible(cfg, phase, previous, counts, rng) {
+    if (!previous) return true;
+    for (const side of ['S', 'X']) {
+      const active = activePeopleForPhase(cfg, phase, side, 0);
+      if (active.length !== 3) return false;
+      const candidates = familyCandidates(cfg, { counts, previous, rng, baseAssignments: {} }, side, active, 0);
+      if (!candidates.length) return false;
+    }
+    return true;
+  }
+
+  function normalizeHistory(cfg, history) {
+    return (history || []).map((night, index) => ({
+      index,
+      period: night.period == null ? Math.floor(index / cfg.params.nightsPerPeriod) : night.period,
+      nightInPeriod: night.nightInPeriod || index % cfg.params.nightsPerPeriod + 1,
+      date: night.date,
+      assignments: clone(night.assignments)
+    }));
+  }
+
+  const DEFAULT_PERIOD_TEMPLATE = [
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P08","X2":"P07","X3":"P12","J5":"P13","J7":"P06","J2":"P11","J6":"P10","J3":"P02","J1":"P03","J4":"P09"},
+    {"S1":"P03","S2":"P02","S3":"P06","X1":"P09","X2":"P11","X3":"P10","J5":"P13","J6":"P12","J2":"P05","J7":"P04","J3":"P01","J1":"P07","J4":"P08"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P07","X2":"P08","X3":"P12","J5":"P13","J3":"P06","J6":"P11","J1":"P10","J4":"P02","J7":"P03","J2":"P09"},
+    {"S1":"P02","S2":"P03","S3":"P06","X1":"P09","X2":"P10","X3":"P11","J5":"P13","J4":"P05","J1":"P12","J7":"P01","J3":"P04","J6":"P07","J2":"P08"},
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P07","X2":"P08","X3":"P12","J5":"P13","J2":"P06","J7":"P11","J4":"P10","J1":"P02","J3":"P03","J6":"P09"},
+    {"S1":"P03","S2":"P02","S3":"P06","X1":"P09","X2":"P11","X3":"P10","J5":"P13","J7":"P12","J3":"P05","J1":"P04","J2":"P01","J4":"P07","J6":"P08"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P08","X2":"P07","X3":"P12","J5":"P13","J6":"P06","J3":"P11","J7":"P10","J2":"P02","J4":"P03","J1":"P09"},
+    {"S1":"P02","S2":"P03","S3":"P06","X1":"P09","X2":"P10","X3":"P11","J5":"P13","J7":"P05","J6":"P12","J4":"P01","J2":"P04","J3":"P07","J1":"P08"}
+  ];
+
+  const DEFAULT_BALANCED_TEMPLATE = [
+    {"S1":"P01","S2":"P03","S3":"P06","X1":"P09","X2":"P07","X3":"P11","J5":"P13","J4":"P05","J1":"P12","J3":"P02","J7":"P08","J2":"P04","J6":"P10"},
+    {"S1":"P02","S2":"P04","S3":"P05","X1":"P08","X2":"P10","X3":"P12","J5":"P13","J4":"P06","J3":"P11","J1":"P01","J2":"P03","J7":"P07","J6":"P09"},
+    {"S1":"P03","S2":"P06","S3":"P01","X1":"P07","X2":"P11","X3":"P09","J5":"P13","J7":"P12","J3":"P05","J1":"P04","J4":"P10","J2":"P02","J6":"P08"},
+    {"S1":"P02","S2":"P05","S3":"P04","X1":"P08","X2":"P10","X3":"P12","J5":"P13","J2":"P06","J6":"P11","J3":"P01","J1":"P03","J4":"P07","J7":"P09"},
+    {"S1":"P01","S2":"P06","S3":"P03","X1":"P09","X2":"P11","X3":"P07","J5":"P13","J6":"P12","J2":"P05","J4":"P04","J1":"P10","J7":"P02","J3":"P08"},
+    {"S1":"P02","S2":"P04","S3":"P05","X1":"P08","X2":"P10","X3":"P12","J5":"P13","J3":"P06","J4":"P11","J2":"P01","J7":"P03","J6":"P07","J1":"P09"},
+    {"S1":"P03","S2":"P01","S3":"P06","X1":"P07","X2":"P09","X3":"P11","J5":"P13","J7":"P05","J1":"P12","J4":"P02","J6":"P04","J2":"P08","J3":"P10"},
+    {"S1":"P02","S2":"P05","S3":"P04","X1":"P08","X2":"P10","X3":"P12","J5":"P13","J7":"P06","J2":"P11","J4":"P01","J6":"P03","J1":"P07","J3":"P09"},
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P07","X2":"P11","X3":"P08","J5":"P13","J2":"P06","J6":"P12","J4":"P09","J7":"P10","J1":"P02","J3":"P03"},
+    {"S1":"P03","S2":"P06","S3":"P02","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J6":"P05","J7":"P11","J1":"P01","J3":"P04","J2":"P07","J4":"P08"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P08","X2":"P07","X3":"P11","J5":"P13","J7":"P12","J6":"P06","J3":"P02","J4":"P03","J1":"P09","J2":"P10"},
+    {"S1":"P02","S2":"P03","S3":"P06","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J3":"P05","J4":"P11","J7":"P04","J6":"P01","J1":"P07","J2":"P08"},
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P07","X2":"P11","X3":"P08","J5":"P13","J1":"P12","J3":"P06","J4":"P10","J6":"P02","J7":"P03","J2":"P09"},
+    {"S1":"P02","S2":"P06","S3":"P03","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J2":"P05","J6":"P11","J4":"P04","J7":"P01","J3":"P07","J1":"P08"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P08","X2":"P07","X3":"P11","J5":"P13","J6":"P12","J4":"P06","J2":"P02","J1":"P03","J7":"P09","J3":"P10"},
+    {"S1":"P03","S2":"P02","S3":"P06","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J4":"P05","J3":"P11","J1":"P04","J2":"P01","J7":"P07","J6":"P08"},
+    {"S1":"P01","S2":"P05","S3":"P02","X1":"P07","X2":"P11","X3":"P12","J5":"P13","J7":"P06","J2":"P04","J1":"P08","J6":"P10","J3":"P03","J4":"P09"},
+    {"S1":"P03","S2":"P06","S3":"P04","X1":"P08","X2":"P09","X3":"P10","J5":"P13","J7":"P12","J6":"P05","J2":"P11","J3":"P01","J1":"P02","J4":"P07"},
+    {"S1":"P02","S2":"P01","S3":"P05","X1":"P07","X2":"P11","X3":"P12","J5":"P13","J4":"P06","J2":"P03","J7":"P08","J6":"P09","J3":"P04","J1":"P10"},
+    {"S1":"P03","S2":"P04","S3":"P06","X1":"P09","X2":"P08","X3":"P10","J5":"P13","J1":"P12","J7":"P05","J3":"P11","J4":"P01","J6":"P02","J2":"P07"},
+    {"S1":"P02","S2":"P05","S3":"P01","X1":"P07","X2":"P11","X3":"P12","J5":"P13","J2":"P06","J1":"P04","J7":"P10","J6":"P03","J4":"P08","J3":"P09"},
+    {"S1":"P03","S2":"P04","S3":"P06","X1":"P08","X2":"P09","X3":"P10","J5":"P13","J6":"P12","J2":"P05","J7":"P11","J1":"P01","J4":"P02","J3":"P07"},
+    {"S1":"P01","S2":"P02","S3":"P05","X1":"P07","X2":"P11","X3":"P12","J5":"P13","J3":"P06","J7":"P04","J4":"P10","J1":"P03","J6":"P08","J2":"P09"},
+    {"S1":"P03","S2":"P06","S3":"P04","X1":"P09","X2":"P08","X3":"P10","J5":"P13","J1":"P12","J7":"P01","J2":"P02","J6":"P07","J3":"P05","J4":"P11"}
+  ];
+
+  function balancedSchedule(cfg, startDate) {
+    const rows = DEFAULT_BALANCED_TEMPLATE.map((assignments, index) => ({
+      index, period: Math.floor(index / 8), nightInPeriod: index % 8 + 1,
+      date: addDays(startDate, index), assignments: clone(assignments)
+    }));
+    if (validate(cfg, rows).violations.length) return null;
+    const phases = Array.from({ length: 3 }, (_, period) => {
+      const bits = {};
+      for (const person of cfg.people) {
+        if (isFixed(cfg, person)) continue;
+        const code = codeMap(cfg)[personCodeOnNight(rows[period * 8], person.id)];
+        bits[person.id] = code && code.family !== 'J' ? 0 : 1;
+      }
+      return { period, bits, relaxLevel: 0 };
+    });
+    return { nights: rows, allNights: rows, phases, warnings: [], relaxed: false, phase: phases[2].bits };
+  }
+
+  const ROTATED_BALANCED_TEMPLATE = [
+    {"S1":"P03","S2":"P05","S3":"P04","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J2":"P06","J1":"P10","J3":"P01","J4":"P02","J6":"P07","J7":"P09"},
+    {"S1":"P01","S2":"P02","S3":"P06","X1":"P07","X2":"P09","X3":"P10","J5":"P13","J1":"P12","J2":"P05","J7":"P11","J4":"P04","J3":"P03","J6":"P08"},
+    {"S1":"P03","S2":"P04","S3":"P05","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J4":"P06","J1":"P01","J2":"P02","J7":"P07","J6":"P09","J3":"P10"},
+    {"S1":"P02","S2":"P01","S3":"P06","X1":"P09","X2":"P07","X3":"P10","J5":"P13","J7":"P12","J3":"P05","J4":"P11","J1":"P04","J6":"P03","J2":"P08"},
+    {"S1":"P03","S2":"P05","S3":"P04","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J3":"P06","J4":"P10","J6":"P01","J7":"P02","J1":"P07","J2":"P09"},
+    {"S1":"P02","S2":"P01","S3":"P06","X1":"P07","X2":"P09","X3":"P10","J5":"P13","J6":"P12","J4":"P05","J3":"P11","J7":"P04","J2":"P03","J1":"P08"},
+    {"S1":"P03","S2":"P04","S3":"P05","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J7":"P06","J4":"P01","J6":"P02","J3":"P07","J1":"P09","J2":"P10"},
+    {"S1":"P01","S2":"P02","S3":"P06","X1":"P09","X2":"P07","X3":"P10","J5":"P13","J1":"P12","J7":"P05","J2":"P11","J6":"P04","J4":"P03","J3":"P08"},
+    {"S1":"P01","S2":"P06","S3":"P05","X1":"P09","X2":"P08","X3":"P12","J5":"P13","J4":"P11","J1":"P02","J7":"P03","J3":"P04","J6":"P10","J2":"P07"},
+    {"S1":"P02","S2":"P03","S3":"P04","X1":"P07","X2":"P10","X3":"P11","J5":"P13","J1":"P12","J6":"P05","J2":"P06","J7":"P01","J4":"P08","J3":"P09"},
+    {"S1":"P01","S2":"P06","S3":"P05","X1":"P09","X2":"P08","X3":"P12","J5":"P13","J2":"P11","J1":"P04","J7":"P10","J3":"P02","J6":"P03","J4":"P07"},
+    {"S1":"P02","S2":"P03","S3":"P04","X1":"P07","X2":"P10","X3":"P11","J5":"P13","J7":"P12","J2":"P05","J6":"P06","J1":"P01","J3":"P08","J4":"P09"},
+    {"S1":"P01","S2":"P06","S3":"P05","X1":"P08","X2":"P09","X3":"P12","J5":"P13","J7":"P11","J6":"P02","J1":"P03","J2":"P04","J4":"P10","J3":"P07"},
+    {"S1":"P03","S2":"P02","S3":"P04","X1":"P07","X2":"P11","X3":"P10","J5":"P13","J6":"P12","J4":"P05","J3":"P06","J2":"P01","J7":"P08","J1":"P09"},
+    {"S1":"P01","S2":"P05","S3":"P06","X1":"P08","X2":"P09","X3":"P12","J5":"P13","J3":"P11","J4":"P04","J1":"P10","J7":"P02","J2":"P03","J6":"P07"},
+    {"S1":"P03","S2":"P02","S3":"P04","X1":"P07","X2":"P11","X3":"P10","J5":"P13","J7":"P12","J3":"P05","J4":"P06","J6":"P01","J1":"P08","J2":"P09"},
+    {"S1":"P03","S2":"P01","S3":"P06","X1":"P07","X2":"P08","X3":"P10","J5":"P13","J6":"P12","J7":"P05","J4":"P04","J1":"P02","J2":"P11","J3":"P09"},
+    {"S1":"P02","S2":"P04","S3":"P05","X1":"P09","X2":"P11","X3":"P12","J5":"P13","J7":"P06","J3":"P01","J1":"P03","J4":"P07","J6":"P08","J2":"P10"},
+    {"S1":"P01","S2":"P03","S3":"P06","X1":"P08","X2":"P07","X3":"P10","J5":"P13","J1":"P12","J4":"P05","J3":"P11","J7":"P04","J2":"P02","J6":"P09"},
+    {"S1":"P02","S2":"P04","S3":"P05","X1":"P09","X2":"P11","X3":"P12","J5":"P13","J2":"P06","J6":"P10","J4":"P01","J3":"P03","J1":"P07","J7":"P08"},
+    {"S1":"P01","S2":"P03","S3":"P06","X1":"P07","X2":"P08","X3":"P10","J5":"P13","J1":"P12","J2":"P05","J7":"P11","J6":"P04","J3":"P02","J4":"P09"},
+    {"S1":"P02","S2":"P05","S3":"P04","X1":"P09","X2":"P11","X3":"P12","J5":"P13","J4":"P06","J2":"P01","J6":"P03","J7":"P07","J1":"P08","J3":"P10"},
+    {"S1":"P03","S2":"P01","S3":"P06","X1":"P08","X2":"P07","X3":"P10","J5":"P13","J7":"P12","J3":"P05","J4":"P11","J1":"P04","J6":"P02","J2":"P09"},
+    {"S1":"P02","S2":"P04","S3":"P05","X1":"P09","X2":"P11","X3":"P12","J5":"P13","J3":"P06","J7":"P10","J1":"P01","J4":"P03","J6":"P07","J2":"P08"}
+  ];
+
+  function rotatedTemplatePeriod(cfg, options) {
+    if (!cfg.rules.strictAlternation || !cfg.rules.rotateCriticalTeacherPhases || options.nightsPerPeriod !== 8) return null;
+    const start = options.period % 3 * 8;
+    const rows = ROTATED_BALANCED_TEMPLATE.slice(start, start + 8).map((assignments, nightInPeriod) => ({
+      index: options.startIndex + nightInPeriod,
+      period: options.period,
+      nightInPeriod: nightInPeriod + 1,
+      date: addDays(options.startDate, nightInPeriod),
+      assignments: clone(assignments)
+    }));
+    if (validate(cfg, options.previous ? [options.previous, ...rows] : rows).violations.length) return null;
+    for (const night of rows) for (const codeId of Object.keys(night.assignments)) options.counts[night.assignments[codeId]][codeId]++;
+    const bits = {};
+    for (const person of cfg.people) {
+      if (isFixed(cfg, person)) continue;
+      const code = codeMap(cfg)[personCodeOnNight(rows[0], person.id)];
+      bits[person.id] = code && code.family !== 'J' ? 0 : 1;
+    }
+    return { rows, bits };
+  }
+
+  function templatePeriod(cfg, options) {
+    if (options.nightsPerPeriod !== DEFAULT_PERIOD_TEMPLATE.length || (options.previous && cfg.rules.rotateCriticalTeacherPhases) || (!cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights)) return null;
+    const rows = DEFAULT_PERIOD_TEMPLATE.map((assignments, nightInPeriod) => ({
+      index: options.startIndex + nightInPeriod,
+      period: options.period,
+      nightInPeriod: nightInPeriod + 1,
+      date: addDays(options.startDate, nightInPeriod),
+      assignments: clone(assignments)
+    }));
+    const report = validate(cfg, options.previous ? [options.previous, ...rows] : rows);
+    if (report.violations.length) return null;
+    for (const night of rows) for (const codeId of Object.keys(night.assignments)) options.counts[night.assignments[codeId]][codeId]++;
+    const bits = {};
+    const codes = codeMap(cfg);
+    for (const person of cfg.people) {
+      if (isFixed(cfg, person)) continue;
+      const code = codes[personCodeOnNight(rows[0], person.id)];
+      bits[person.id] = code && code.family !== 'J' ? 0 : 1;
+    }
+    return { rows, bits };
+  }
+
+  function* solveGenerator(cfg, options = {}) {
+    const errors = preflight(cfg);
+    if (errors.length) {
+      const error = new Error(`结构预检失败：\n${errors.map(item => `• ${item}`).join('\n')}`);
+      error.details = errors;
+      throw error;
+    }
+    const history = normalizeHistory(cfg, options.history || []);
+    const periods = Number(options.periods || cfg.params.periods);
+    const nightsPerPeriod = Number(options.nightsPerPeriod || cfg.params.nightsPerPeriod);
+    const budget = Number(options.timeBudget || cfg.params.timeBudget);
+    const globalDeadline = Date.now() + Math.max(50, budget);
+    const rng = makeRng(options.seed == null ? cfg.params.seed : options.seed);
+    const counts = emptyCounts(cfg, history);
+    const allNights = history.slice();
+    const generated = [];
+    const generatedPhases = [];
+    const warnings = [];
+    let relaxed = false;
+    let phase = options.phase || (history.length && cfg.rules.strictAlternation ? inferNextPhase(cfg, history) : null);
+    let startDate = options.startDate || (history.length ? addDays(history[history.length - 1].date, 1) : cfg.params.startDate);
+    let period = history.length ? history[history.length - 1].period + 1 : 0;
+
+    for (let periodOffset = 0; periodOffset < periods; periodOffset++) {
+      if (cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && allNights.length) phase = null;
+      if (!cfg.rules.strictAlternation) phase = cfg.rules.equalTeacherBigNights && generatedPhases.length ? generatedPhases[generatedPhases.length - 1].bits : null;
+      let periodRows = null;
+      let selectedPhase = null;
+      let usedRelaxLevel = 0;
+      const constructed = rotatedTemplatePeriod(cfg, {
+        counts, previous: allNights[allNights.length - 1], period, nightsPerPeriod,
+        startIndex: allNights.length, startDate
+      });
+      if (constructed) {
+        periodRows = constructed.rows;
+        selectedPhase = constructed.bits;
+      }
+      let phases = periodRows ? [] : phase ? [{ bits: clone(phase), score: 0 }] : rankPhases(cfg, { counts, nightsPerPeriod, previous: allNights[allNights.length - 1], rng });
+      if (!phase && allNights.length && !(cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases)) phases = phases.filter(candidate => boundaryPhasePossible(cfg, candidate.bits, allNights[allNights.length - 1], counts, rng));
+      if (!phase && phases.length > 36) phases = phases.slice(0, 36);
+      for (let relaxLevel = 0; relaxLevel <= 2 && !periodRows; relaxLevel++) {
+        for (let phaseIndex = 0; phaseIndex < phases.length && !periodRows; phaseIndex++) {
+          if (Date.now() >= globalDeadline) break;
+          const candidatePhase = phases[phaseIndex].bits;
+          yield { type: 'phase', period, phase: phaseIndex + 1, phaseCount: phases.length, relaxLevel };
+          const remainingPhases = Math.max(1, Math.min(4, phases.length - phaseIndex));
+          const phaseDeadline = Math.min(globalDeadline, Date.now() + Math.max(80, Math.min(phases.length === 1 ? globalDeadline - Date.now() : 1000, (globalDeadline - Date.now()) / remainingPhases)));
+          for (let retry = 0; retry < 3 && !periodRows && Date.now() < phaseDeadline; retry++) {
+            const countsBefore = clone(counts);
+            try {
+              periodRows = yield* buildPeriod(cfg, {
+                counts, phase: candidatePhase, previous: allNights[allNights.length - 1], period,
+                nightsPerPeriod, rng, deadline: phaseDeadline, relaxLevel,
+                startIndex: allNights.length, startDate, allowBacktrack: retry === 2,
+                previousPeriod: allNights.length >= nightsPerPeriod ? allNights.slice(-nightsPerPeriod) : null,
+                allowPhaseRotation: cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && allNights.length > 0
+              });
+            } catch (error) {
+              if (!error.timeout) throw error;
+            }
+            if (!periodRows) {
+              for (const personId of Object.keys(countsBefore)) {
+                for (const codeId of Object.keys(countsBefore[personId])) counts[personId][codeId] = countsBefore[personId][codeId];
+              }
+            }
+            if (periodRows && relaxLevel > 0 && Object.values(validate(cfg, periodRows).violations).length) {
+              periodRows = null;
+              break;
+            }
+          }
+          if (periodRows) {
+            selectedPhase = candidatePhase;
+            usedRelaxLevel = relaxLevel;
+          }
+          if (relaxLevel > 0 && Date.now() >= globalDeadline) break;
+        }
+        if (relaxLevel > 0 && !periodRows) phases = phases.slice(0, 3);
+      }
+      if (!periodRows) {
+        const fallback = templatePeriod(cfg, {
+          counts, previous: allNights[allNights.length - 1], period, nightsPerPeriod,
+          startIndex: allNights.length, startDate
+        });
+        if (fallback) {
+          periodRows = fallback.rows;
+          selectedPhase = fallback.bits;
+          usedRelaxLevel = 0;
+        }
+      }
+      if (!periodRows && !history.length && periods === 3 && nightsPerPeriod === 8 && !cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) {
+        const fallback = balancedSchedule(cfg, options.startDate || cfg.params.startDate);
+        if (fallback) return fallback;
+      }
+      if (!periodRows) throw new Error(`第 ${period + 1} 期在 ${budget}ms 预算内未找到完整班表，请增加求解预算或调整人员、搭档与规则；未返回半成品班表`);
+      if (usedRelaxLevel > 0) {
+        relaxed = true;
+        warnings.push(usedRelaxLevel === 1 ? `第 ${period + 1} 期严格建表失败，仅对一名最受限人员放宽期内 J 码去重` : `第 ${period + 1} 期严格建表失败，已完全放宽期内 J 码去重`);
+      }
+      balanceTeacherBig(cfg, generated.concat(periodRows));
+      balanceCriticalCodes(cfg, periodRows);
+      const check = validate(cfg, allNights.concat(periodRows));
+      if (check.violations.length) {
+        throw new Error(`内部复核未通过：${check.violations.slice(0, 3).map(item => item.message).join('；')}`);
+      }
+      for (const night of periodRows) {
+        allNights.push(night);
+        generated.push(night);
+      }
+      generatedPhases.push({ period, bits: clone(selectedPhase), relaxLevel: usedRelaxLevel });
+      phase = cfg.rules.strictAlternation ? selectedPhase : null;
+      period++;
+      startDate = addDays(startDate, nightsPerPeriod);
+      yield { type: 'period-complete', period: period - 1, generated: generated.length };
+    }
+    balanceCriticalCodes(cfg, history.length ? generated : allNights);
+    const finalCheck = validate(cfg, allNights);
+    if (finalCheck.violations.length) throw new Error(`最终定向均摊后复核未通过：${finalCheck.violations.slice(0, 3).map(item => item.message).join('；')}`);
+    return { nights: generated, allNights, phases: generatedPhases, warnings, relaxed, phase };
+  }
+
+  function solve(cfg, options = {}) {
+    const iterator = solveGenerator(cfg, options);
+    let step = iterator.next();
+    while (!step.done) step = iterator.next();
+    return step.value;
+  }
+
+  function solveAsync(cfg, options = {}, onProgress) {
+    return new Promise((resolve, reject) => {
+      const iterator = solveGenerator(cfg, options);
+      function advance() {
+        try {
+          const started = Date.now();
+          let step;
+          do {
+            step = iterator.next();
+            if (step.done) {
+              resolve(step.value);
+              return;
+            }
+            if (onProgress) onProgress(step.value);
+          } while (Date.now() - started < 12);
+          setTimeout(advance, 0);
+        } catch (error) {
+          reject(error);
+        }
+      }
+      setTimeout(advance, 0);
+    });
+  }
+
+  const NightWatchSolver = {
+    preflight,
+    enumeratePhases,
+    rankPhases,
+    inferNextPhase,
+    analyze,
+    validate,
+    solve,
+    solveGenerator,
+    solveAsync,
+    balanceTeacherBig,
+    balanceCriticalCodes,
+    addDays
+  };
+
+  return { NightWatchSolver };
+});
+
+</script>
+  <script>
+(function (root, factory) {
+  const data = root.NightWatchData || (typeof require === 'function' ? require('./data.js').NightWatchData : null);
+  const solver = root.NightWatchSolver || (typeof require === 'function' ? require('./solver.js').NightWatchSolver : null);
+  const api = factory(root, data, solver);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.NightWatchAppUtils = api.NightWatchAppUtils;
+  if (typeof document !== 'undefined') api.start();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root, NightWatchData, NightWatchSolver) {
+  'use strict';
+
+  const STORAGE_KEY = 'night-watch-scheduler-v1';
+  const APP_VERSION = '2026.12.14.2';
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  const weekday = date => ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
+
+  function csvEscape(value) {
+    let text = String(value == null ? '' : value);
+    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  function buildCsv(cfg, nights) {
+    const people = Object.fromEntries(cfg.people.map(person => [person.id, person]));
+    const header = ['夜次', '日期', '星期', ...cfg.codes.map(code => code.id)];
+    const rows = nights.map(night => [
+      `第${night.period + 1}期-第${night.nightInPeriod}夜`,
+      night.date,
+      weekday(night.date),
+      ...cfg.codes.map(code => people[night.assignments[code.id]] ? people[night.assignments[code.id]].name : '')
+    ]);
+    return '﻿' + [header, ...rows].map(row => row.map(csvEscape).join(',')).join('\r\n');
+  }
+
+  function normalizeState(input) {
+    const defaults = NightWatchData.createConfig();
+    const source = input && input.config ? input.config : input && input.codes ? input : defaults;
+    const config = Object.assign({}, defaults, source, {
+      rules: Object.assign({}, defaults.rules, source.rules || {}),
+      params: Object.assign({}, defaults.params, source.params || {})
+    });
+    if (!Array.isArray(config.people) || !Array.isArray(config.codes) || !Array.isArray(config.partners) || !config.people.length || !config.codes.length) {
+      throw new Error('备份配置缺少有效的人员、代码或搭档列表');
+    }
+    const scheduleSource = input && input.schedule ? input.schedule : input || {};
+    const rawNights = scheduleSource.nights || [];
+    const nights = rawNights.map((night, index) => ({
+      index,
+      period: night.period == null ? Math.floor(index / config.params.nightsPerPeriod) : night.period,
+      nightInPeriod: night.nightInPeriod || index % config.params.nightsPerPeriod + 1,
+      date: night.date,
+      assignments: clone(night.assignments || {})
+    }));
+    const phase = scheduleSource.phase || (nights.length ? NightWatchSolver.inferNextPhase(config, nights) : null);
+    return {
+      version: APP_VERSION,
+      config,
+      schedule: {
+        nights,
+        phases: clone(scheduleSource.phases || []),
+        warnings: clone(scheduleSource.warnings || []),
+        relaxed: Boolean(scheduleSource.relaxed),
+        phase: phase ? clone(phase) : null
+      }
+    };
+  }
+
+  const ruleDefinitions = [
+    ['enforceQualifications', '可值范围', '只允许人员承担名单内代码；关闭后可能安排无相应岗位经验的人员。'],
+    ['requireTeacherForCritical', 'S1 / X1 必须由教员承担', '关闭后非教员也可承担关键大夜，教员轮转报告仍会单独统计。'],
+    ['enforceFixedCodes', '固定代码', '梁恩凡默认固定 J5；固定人员不受交替和期内 J 去重限制。'],
+    ['strictAlternation', '本族与 J 严格交替', '期内及默认跨期保持交替。开启“逐期轮换集中教员”后，仅期边界允许为换相位所必需的例外，并单独列出。'],
+    ['rotateCriticalTeacherPhases', '逐期轮换集中 S1 / X1 教员', '默认开启：三名教员逐期轮流成为集中承担者，三期 S1/X1 各 8 次，大夜仍各 12 次；关闭则跨期锁相，累计呈 12:6:6。'],
+    ['noConsecutiveSameCode', '同一大类代码不连值', 'S1→S2、X1→X2 也算连值；固定代码者、叶青 X3 及集中教员换相位的期边界例外除外。'],
+    ['noConsecutiveBig', '大夜不连续', '期内普通人员不得连续承担大夜；逐期更换集中教员所需的期边界例外会单列。'],
+    ['noConsecutiveSmall', '小夜不连续', '期内普通人员不得连续承担 S3/X3；叶青 X3 与集中教员换相位的期边界例外除外。'],
+    ['uniquePeriodJ', '期内 J 码不重样', '跨期允许重复。叶青 4 个 J 夜只有 3 个可值 J 码，结构必重复会单列。'],
+    ['forbidYoungYoung', '禁止 少 ↔ 少', '仅作用于搭档组；关闭后两名放单不足三年人员可搭档。'],
+    ['forbidYoungSemi', '禁止 少 ↔ 半', '仅作用于搭档组；关闭后放单不足三年与半放单可搭档。'],
+    ['forbidSemiSemi', '禁止 半 ↔ 半', '仅作用于搭档组；默认只有梁恩凡为半放单，因此通常不影响结果。'],
+    ['enforceExactlyOneTeacher', 'J2+J3 恰好一名教员', '作用于所有勾选“恰好一名教员”的搭档组；关闭后不再限制教员人数。'],
+    ['allowYeQingConsecutiveX3', '允许叶青连续 X3', '必要时用叶青的连续小夜改善轮班；关闭后叶青也严格遵守连值限制。'],
+    ['equalTeacherBigNights', '教员大夜完全均等', '默认 24 夜为 12:12:12。代价是同侧放单只剩 12 个大夜位，必有一人归零；关闭后回到教员 12:9:9 的均分口径。']
+  ];
+
+  function start() {
+    let state = normalizeState(null);
+    let storageAvailable = true;
+    let storageWarningShown = false;
+    let toastTimer = null;
+    let busy = false;
+    const locatedCodes = new Set();
+    const $ = id => document.getElementById(id);
+    const peopleById = () => Object.fromEntries(state.config.people.map(person => [person.id, person]));
+    const codeById = () => Object.fromEntries(state.config.codes.map(code => [code.id, code]));
+
+    function toast(message, error = false) {
+      clearTimeout(toastTimer);
+      $('toast').textContent = message;
+      $('toast').classList.toggle('error', error);
+      $('toast').hidden = false;
+      toastTimer = setTimeout(() => { $('toast').hidden = true; }, error ? 7000 : 3500);
+    }
+
+    function save() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        storageAvailable = true;
+        $('save-status').textContent = `已自动保存 ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+      } catch (error) {
+        storageAvailable = false;
+        $('save-status').textContent = '本机存储不可用';
+        if (!storageWarningShown) {
+          toast('浏览器不允许本地自动保存，请使用“备份 JSON”保存配置与班表。', true);
+          storageWarningShown = true;
+        }
+      }
+    }
+
+    function load() {
+      let regenerateLatest = false;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const nights = parsed.schedule ? parsed.schedule.nights : parsed.nights;
+          regenerateLatest = Array.isArray(nights) && nights.length > 0 && parsed.version !== APP_VERSION;
+          state = normalizeState(parsed);
+        }
+      } catch (error) {
+        storageAvailable = false;
+        $('save-status').textContent = '本机存储不可用';
+      }
+      if (!state.config.params.startDate) {
+        const now = new Date();
+        state.config.params.startDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      }
+      return regenerateLatest;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.nav-tab').forEach(tab => {
+        const active = tab.dataset.tab === name;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        const active = panel.id === `panel-${name}`;
+        panel.hidden = !active;
+        panel.classList.toggle('active', active);
+      });
+      if (name === 'reports') renderReports();
+      if (name === 'validation') renderValidation();
+    }
+
+    function syncParameters() {
+      state.config.params.startDate = $('start-date').value;
+      state.config.params.periods = Number($('periods').value);
+      state.config.params.nightsPerPeriod = Number($('nights-per-period').value);
+      state.config.params.timeBudget = Number($('time-budget').value);
+      state.config.params.seed = Number($('seed').value);
+    }
+
+    function renderParameters() {
+      $('start-date').value = state.config.params.startDate;
+      $('periods').value = state.config.params.periods;
+      $('nights-per-period').value = state.config.params.nightsPerPeriod;
+      $('time-budget').value = state.config.params.timeBudget;
+      $('seed').value = state.config.params.seed;
+    }
+
+    function codeOptions(selected) {
+      return state.config.codes.map(code => `<option value="${escapeHtml(code.id)}"${code.id === selected ? ' selected' : ''}>${escapeHtml(code.id)}</option>`).join('');
+    }
+
+    function renderLocator() {
+      $('locator-buttons').innerHTML = state.config.codes.map(code => `<button type="button" class="locator-code family-${code.family}" data-locate="${escapeHtml(code.id)}" aria-pressed="false" title="定位全部 ${escapeHtml(code.id)}：${escapeHtml(code.meaning)}">${escapeHtml(code.id)}</button>`).join('');
+      applyCodeLocator();
+    }
+
+    function applyCodeLocator() {
+      let count = 0;
+      document.querySelectorAll('.code-select').forEach(select => {
+        const located = locatedCodes.has(select.value);
+        select.classList.toggle('is-located', located);
+        select.closest('.code-cell').classList.toggle('is-located', located);
+        if (located) count++;
+      });
+      document.querySelectorAll('.schedule-table').forEach(table => table.classList.toggle('has-location', locatedCodes.size > 0));
+      document.querySelectorAll('[data-locate]').forEach(button => {
+        const active = locatedCodes.has(button.dataset.locate);
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      $('locator-status').classList.toggle('active', locatedCodes.size > 0);
+      $('locator-status').textContent = locatedCodes.size ? `已定位 ${[...locatedCodes].join('、')} · ${count} 个位置 · 点击已选代码可取消` : '未定位代码';
+    }
+
+    function toggleCodeLocator(code) {
+      if (locatedCodes.has(code)) locatedCodes.delete(code);
+      else locatedCodes.add(code);
+      applyCodeLocator();
+    }
+
+    function renderSchedule() {
+      const nights = state.schedule.nights;
+      $('schedule-empty').hidden = nights.length > 0;
+      $('schedule-container').hidden = nights.length === 0;
+      $('continue-button').disabled = busy || nights.length === 0;
+      $('csv-button').disabled = nights.length === 0;
+      $('print-button').disabled = nights.length === 0;
+      if (!nights.length) {
+        $('schedule-container').innerHTML = '';
+        renderMetrics();
+        return;
+      }
+      const periods = new Map();
+      for (const night of nights) {
+        if (!periods.has(night.period)) periods.set(night.period, []);
+        periods.get(night.period).push(night);
+      }
+      $('schedule-container').innerHTML = [...periods.entries()].map(([period, rows]) => `
+        <section class="period-block">
+          <div class="period-heading"><h3 id="period-title-${period}">第 ${period + 1} 期</h3><span>${escapeHtml(rows[0].date)} 至 ${escapeHtml(rows[rows.length - 1].date)} · 共 ${rows.length} 夜</span></div>
+          <div class="table-shell schedule-scroll" tabindex="0" role="region" aria-labelledby="period-title-${period}"><table class="schedule-table">
+            <caption class="visually-hidden">第 ${period + 1} 期人员日期轮班交叉表</caption>
+            <thead><tr><th scope="col" class="person-corner">人员 / 日期</th>${rows.map(night => `<th scope="col" class="date-heading"><span>第 ${night.nightInPeriod} 夜</span><strong>${escapeHtml(night.date.slice(5))}</strong><small>${weekday(night.date)}</small></th>`).join('')}</tr></thead>
+            <tbody>${state.config.people.map(person => `<tr>
+              <th scope="row" class="person-heading"><span>${escapeHtml(person.name)}</span><small>${escapeHtml(person.shortQualification)}</small></th>
+              ${rows.map(night => {
+                const currentCode = Object.keys(night.assignments).find(code => night.assignments[code] === person.id) || '';
+                const code = state.config.codes.find(item => item.id === currentCode);
+                return `<td class="code-cell family-${code ? code.family : 'J'}"><select class="code-select family-${code ? code.family : 'J'}" data-night="${night.index}" data-person="${escapeHtml(person.id)}" aria-label="${escapeHtml(night.date)} ${escapeHtml(person.name)} 值班代码" title="${escapeHtml(code ? code.meaning : '未安排')}">${codeOptions(currentCode)}</select></td>`;
+              }).join('')}
+            </tr>`).join('')}</tbody>
+          </table></div>
+        </section>`).join('');
+      renderMetrics();
+      updateInvalidCells();
+      applyCodeLocator();
+    }
+
+    function renderMetrics() {
+      const nights = state.schedule.nights;
+      $('metric-nights').textContent = nights.length;
+      if (!nights.length) {
+        $('metric-violations').textContent = '—';
+        $('metric-big').textContent = '待生成';
+        $('metric-phase').textContent = '未锁定';
+        return;
+      }
+      const report = NightWatchSolver.validate(state.config, nights);
+      const analysis = NightWatchSolver.analyze(state.config, nights);
+      $('metric-violations').textContent = report.violations.length;
+      $('metric-violations').className = report.violations.length ? 'bad' : 'good';
+      const equal = ['S', 'X'].every(side => analysis.big[side].teacherEqual);
+      $('metric-big').textContent = equal ? '两侧相等' : '仍有差异';
+      $('metric-big').className = equal ? 'good' : 'bad';
+      $('metric-phase').textContent = state.schedule.phase ? '已衔接' : '已反推';
+    }
+
+    function updateInvalidCells() {
+      const nights = state.schedule.nights;
+      if (!nights.length) return;
+      const report = NightWatchSolver.validate(state.config, nights);
+      const invalidNights = new Set(report.violations.map(item => item.night).filter(index => index != null));
+      document.querySelectorAll('.code-select').forEach(select => {
+        select.classList.toggle('invalid', invalidNights.has(Number(select.dataset.night)));
+      });
+    }
+
+    function renderWarnings() {
+      const messages = [...state.schedule.warnings];
+      if (state.schedule.nights.length) {
+        const report = NightWatchSolver.validate(state.config, state.schedule.nights);
+        if (report.violations.length) messages.push(`当前班表有 ${report.violations.length} 条可整改违规，建议重新生成；手工改派会保留到下次生成前。`);
+      }
+      $('solver-warnings').innerHTML = messages.map(message => `<div class="notice">${escapeHtml(message)}</div>`).join('');
+    }
+
+    function renderPeople() {
+      const qualifications = ['教员', '放单三年以上', '放单不足三年', '半放单'];
+      $('people-table').querySelector('tbody').innerHTML = state.config.people.map(person => `<tr data-person="${escapeHtml(person.id)}">
+        <td><input type="text" data-field="name" value="${escapeHtml(person.name)}" aria-label="人员姓名"></td>
+        <td><select data-field="qualification" aria-label="${escapeHtml(person.name)} 资质">${qualifications.map(value => `<option${value === person.qualification ? ' selected' : ''}>${value}</option>`).join('')}</select></td>
+        <td><select data-field="fixedCode" aria-label="${escapeHtml(person.name)} 固定代码"><option value="">不固定</option>${state.config.codes.map(code => `<option value="${code.id}"${code.id === person.fixedCode ? ' selected' : ''}>${code.id}</option>`).join('')}</select></td>
+        <td><div class="code-checks">${state.config.codes.map(code => `<label class="code-check"><input type="checkbox" data-field="codes" value="${code.id}"${person.codes.includes(code.id) ? ' checked' : ''}><span>${code.id}</span></label>`).join('')}</div></td>
+      </tr>`).join('');
+      $('code-dictionary').innerHTML = state.config.codes.map(code => `<label class="code-item" data-code="${code.id}"><strong class="code-${code.family}">${code.id}</strong><small>${code.family} 类${code.big ? ' · 大夜' : code.small ? ' · 小夜' : ''}</small><input type="text" value="${escapeHtml(code.meaning)}" aria-label="${code.id} 含义"></label>`).join('');
+    }
+
+    function renderPartners() {
+      const options = selected => state.config.codes.map(code => `<option value="${code.id}"${code.id === selected ? ' selected' : ''}>${code.id}</option>`).join('');
+      $('partner-table').querySelector('tbody').innerHTML = state.config.partners.map(partner => `<tr data-partner="${partner.id}">
+        <td><select class="partner-select" data-field="a">${options(partner.a)}</select></td>
+        <td><select class="partner-select" data-field="b">${options(partner.b)}</select></td>
+        <td><label><input type="checkbox" data-field="exactlyOneTeacher"${partner.exactlyOneTeacher ? ' checked' : ''}> 必须且只能一名</label></td>
+        <td><button class="danger-button" type="button" data-delete-partner="${partner.id}">删除</button></td>
+      </tr>`).join('');
+    }
+
+    function renderRules() {
+      $('rule-grid').innerHTML = ruleDefinitions.map(([key, label, description]) => `<div class="rule-item"><input id="rule-${key}" type="checkbox" data-rule="${key}"${state.config.rules[key] ? ' checked' : ''}><div><label for="rule-${key}">${label}</label><p>${description}</p></div></div>`).join('');
+    }
+
+    function countRows(counts, teachers) {
+      const entries = Object.entries(counts);
+      const max = Math.max(1, ...entries.map(entry => entry[1]));
+      const people = peopleById();
+      return entries.map(([id, value]) => `<div class="count-row ${teachers ? 'teacher' : 'non-teacher'}"><span>${escapeHtml(people[id] ? people[id].name : id)}</span><div class="count-track"><div class="count-fill" style="width:${value / max * 100}%"></div></div><span class="count-value">${value}</span></div>`).join('');
+    }
+
+    function renderReports() {
+      const nights = state.schedule.nights;
+      if (!nights.length) {
+        $('critical-report').innerHTML = '<p class="report-note">生成班表后显示 S1/X1 教员轮转。</p>';
+        $('big-report').innerHTML = '<p class="report-note">生成班表后显示教员与放单大夜统计。</p>';
+        $('fairness-report').innerHTML = '<p class="report-note">生成班表后显示逐代码与逐人明细。</p>';
+        return;
+      }
+      const analysis = NightWatchSolver.analyze(state.config, nights);
+      $('critical-report').innerHTML = ['S1', 'X1'].map(code => {
+        const report = analysis.critical[code];
+        return `<section class="report-side"><h4>${code} 三名教员<span>${report.changesEveryNight ? '每夜均换人' : '存在连值'}</span></h4>${countRows(report.counts, true)}<p class="report-note">${state.config.rules.rotateCriticalTeacherPhases ? '逐期轮换集中承担者，三期目标为 8:8:8；必要的期边界重接例外单列。' : state.config.rules.strictAlternation || state.config.rules.equalTeacherBigNights ? '当前规则组合下 12:6:6 是相位结构结果，不是搜索遗漏。' : '严格交替与教员大夜均等均已关闭，优先比较 8:8:8 的分散程度。'}</p></section>`;
+      }).join('');
+      $('big-report').innerHTML = ['S', 'X'].map(side => {
+        const report = analysis.big[side];
+        const teacherValues = Object.values(report.teachers);
+        return `<section class="report-side"><h4>${side === 'S' ? '上半夜 S1+S2' : '下半夜 X1+X2'}<span>${report.teacherEqual ? `教员相等 ${teacherValues[0] || 0}:${teacherValues[0] || 0}:${teacherValues[0] || 0}` : '教员尚未拉平'}</span></h4>${countRows(report.teachers, true)}<p class="report-note">同侧放单大夜（含 0 次）</p>${countRows(report.nonTeachers, false)}</section>`;
+      }).join('') + '<p class="report-note">教员均等时，每侧 48 个大夜位中教员占 36 个，放单只能分剩余 12 个，因此两种均等无法同时成立。</p>';
+      const people = peopleById();
+      const codeRows = state.config.codes.map(code => {
+        const report = analysis.codes[code.id];
+        const distribution = Object.entries(report.counts).map(([id, value]) => `${people[id].name} ${value}`).join('，');
+        return `<tr><td class="code-${code.family}">${code.id}</td><td>${distribution}</td><td>${report.range}</td></tr>`;
+      }).join('');
+      const personRows = state.config.people.map(person => {
+        const report = analysis.people[person.id];
+        const distribution = person.codes.map(code => `${code} ${report.counts[code]}`).join('，');
+        return `<tr><td>${escapeHtml(person.name)}</td><td class="person-breakdown">${distribution}</td><td>${report.range}</td></tr>`;
+      }).join('');
+      $('fairness-report').innerHTML = `<div class="fairness-columns"><section><h4>逐代码承担次数与极差</h4><table class="mini-table"><thead><tr><th>代码</th><th>可值人员：次数</th><th>极差</th></tr></thead><tbody>${codeRows}</tbody></table></section><section><h4>逐人各代码次数</h4><table class="mini-table"><thead><tr><th>人员</th><th>代码：次数</th><th>极差</th></tr></thead><tbody>${personRows}</tbody></table></section></div>`;
+    }
+
+    function renderValidation() {
+      const nights = state.schedule.nights;
+      if (!nights.length) {
+        $('validation-summary').innerHTML = '<div class="validation-banner"><h3>尚待生成班表</h3><p>结构预检会在生成前执行，生成后逐条复核全部硬约束。</p></div>';
+        $('violation-list').innerHTML = '';
+        $('structural-list').innerHTML = '';
+        $('validation-count').textContent = '0';
+        $('validation-count').classList.remove('has-errors');
+        return;
+      }
+      const report = NightWatchSolver.validate(state.config, nights);
+      $('validation-summary').innerHTML = `<div class="validation-banner${report.passes ? '' : ' failed'}"><h3>${report.passes ? '全部可整改硬约束通过' : `发现 ${report.violations.length} 条可整改违规`}</h3><p>${report.passes ? `已独立复核 ${nights.length} 夜；结构性必然 ${report.structural.length} 条单独列出，不计入违规。` : '请按夜次与人员修正，或调整配置后重新生成。'}</p></div>`;
+      $('violation-list').innerHTML = report.violations.length ? report.violations.map(item => `<div class="validation-item"><strong>${escapeHtml(item.rule)}</strong><p>${escapeHtml(item.message)}</p><small>${item.correctable ? '可整改：改派或重新生成' : '当前配置下不可整改'}</small></div>`).join('') : '<div class="notice success">没有发现可整改违规。</div>';
+      const exceptions = [...report.structural];
+      if (state.config.rules.allowYeQingConsecutiveX3) exceptions.push({ rule: '叶青 X3 例外', message: '必要时允许叶青连续 X3，用于改善轮班；其余人员的小夜连值仍按违规处理。' });
+      $('structural-list').innerHTML = exceptions.length ? exceptions.map(item => `<div class="validation-item"><strong>${escapeHtml(item.rule)}</strong><p>${escapeHtml(item.message)}</p><small>结构性说明，不计入可整改违规</small></div>`).join('') : '<div class="notice success">没有结构性必然重复。</div>';
+      $('validation-count').textContent = String(report.violations.length);
+      $('validation-count').classList.toggle('has-errors', report.violations.length > 0);
+    }
+
+    function renderAll() {
+      renderParameters();
+      renderLocator();
+      renderSchedule();
+      renderWarnings();
+      renderPeople();
+      renderPartners();
+      renderRules();
+      renderReports();
+      renderValidation();
+    }
+
+    function configChanged() {
+      save();
+      renderSchedule();
+      renderWarnings();
+      renderReports();
+      renderValidation();
+    }
+
+    async function runSolve(continuation) {
+      if (busy) return;
+      if (continuation && !state.schedule.nights.length) {
+        toast('请先生成第一期班表，再续排下一期。', true);
+        return;
+      }
+      syncParameters();
+      const errors = NightWatchSolver.preflight(state.config);
+      if (errors.length) {
+        toast(`结构预检失败：${errors.join('；')}`, true);
+        switchTab('people');
+        return;
+      }
+      busy = true;
+      $('generate-button').disabled = true;
+      $('continue-button').disabled = true;
+      $('progress-overlay').hidden = false;
+      $('progress-bar').value = 0;
+      $('progress-text').textContent = '结构预检通过，正在准备相位…';
+      try {
+        const options = continuation ? {
+          history: state.schedule.nights,
+          phase: state.schedule.phase,
+          periods: 1,
+          seed: state.config.params.seed + state.schedule.nights.length
+        } : { seed: state.config.params.seed };
+        const result = await NightWatchSolver.solveAsync(state.config, options, progress => {
+          if (progress.type === 'phase') {
+            $('progress-text').textContent = `第 ${progress.period + 1} 期：正在尝试第 ${progress.phase}/${progress.phaseCount} 个相位`;
+          } else if (progress.type === 'night') {
+            $('progress-text').textContent = `第 ${progress.period + 1} 期 · 第 ${progress.night} 夜：正在均衡轮转次数`;
+            $('progress-bar').value = Math.min(95, (progress.night / state.config.params.nightsPerPeriod) * 90);
+          }
+        });
+        state.schedule = {
+          nights: result.allNights,
+          phases: continuation ? [...state.schedule.phases, ...result.phases] : result.phases,
+          warnings: result.warnings,
+          relaxed: result.relaxed,
+          phase: result.phase
+        };
+        save();
+        renderAll();
+        $('progress-bar').value = 100;
+        toast(`${continuation ? '续排' : '生成'}完成：共 ${result.allNights.length} 夜，独立校验${NightWatchSolver.validate(state.config, result.allNights).passes ? '通过' : '发现违规'}。`);
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        busy = false;
+        $('generate-button').disabled = false;
+        $('continue-button').disabled = !state.schedule.nights.length;
+        $('progress-overlay').hidden = true;
+      }
+    }
+
+    function download(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.querySelectorAll('.nav-tab').forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.tab)));
+    $('locator-buttons').addEventListener('click', event => {
+      const button = event.target.closest('[data-locate]');
+      if (button) toggleCodeLocator(button.dataset.locate);
+    });
+    $('schedule-container').addEventListener('click', event => {
+      const select = event.target.closest('.code-select');
+      if (select) toggleCodeLocator(select.value);
+    });
+    $('generate-button').addEventListener('click', () => runSolve(false));
+    $('empty-generate-button').addEventListener('click', () => runSolve(false));
+    $('continue-button').addEventListener('click', () => runSolve(true));
+    $('parameters-form').addEventListener('change', () => { syncParameters(); save(); });
+    $('schedule-container').addEventListener('change', event => {
+      const select = event.target.closest('.code-select');
+      if (!select) return;
+      const night = state.schedule.nights[Number(select.dataset.night)];
+      if (!night) return;
+      const personId = select.dataset.person;
+      const previousCode = Object.keys(night.assignments).find(code => night.assignments[code] === personId);
+      if (!previousCode || previousCode === select.value) return;
+      const otherPersonId = night.assignments[select.value];
+      night.assignments[select.value] = personId;
+      night.assignments[previousCode] = otherPersonId;
+      const code = codeById()[select.value];
+      select.className = `code-select family-${code.family}`;
+      select.title = code.meaning;
+      const otherSelect = document.querySelector(`.code-select[data-night="${night.index}"][data-person="${otherPersonId}"]`);
+      if (otherSelect) {
+        otherSelect.value = previousCode;
+        const previous = codeById()[previousCode];
+        otherSelect.className = `code-select family-${previous.family}`;
+        otherSelect.title = previous.meaning;
+      }
+      save();
+      renderMetrics();
+      renderWarnings();
+      renderReports();
+      renderValidation();
+      updateInvalidCells();
+      applyCodeLocator();
+    });
+    $('people-table').addEventListener('change', event => {
+      const field = event.target.dataset.field;
+      const row = event.target.closest('[data-person]');
+      if (!field || !row) return;
+      const person = peopleById()[row.dataset.person];
+      if (field === 'name') {
+        person.name = event.target.value.trim() || person.name;
+      } else if (field === 'qualification') {
+        person.qualification = event.target.value;
+        person.shortQualification = NightWatchData.qualificationShort[person.qualification];
+      } else if (field === 'fixedCode') {
+        person.fixedCode = event.target.value;
+        if (person.fixedCode && !person.codes.includes(person.fixedCode)) person.codes.push(person.fixedCode);
+        renderPeople();
+      } else if (field === 'codes') {
+        person.codes = [...row.querySelectorAll('input[data-field="codes"]:checked')].map(input => input.value);
+        if (person.fixedCode && !person.codes.includes(person.fixedCode)) person.fixedCode = '';
+      }
+      configChanged();
+    });
+    $('people-table').addEventListener('input', event => {
+      if (event.target.dataset.field !== 'name') return;
+      const row = event.target.closest('[data-person]');
+      const person = peopleById()[row.dataset.person];
+      person.name = event.target.value;
+      save();
+      renderSchedule();
+      renderReports();
+    });
+    $('code-dictionary').addEventListener('input', event => {
+      const item = event.target.closest('[data-code]');
+      if (!item) return;
+      codeById()[item.dataset.code].meaning = event.target.value;
+      save();
+      renderSchedule();
+    });
+    $('partner-table').addEventListener('change', event => {
+      const row = event.target.closest('[data-partner]');
+      if (!row) return;
+      const partner = state.config.partners.find(item => item.id === row.dataset.partner);
+      if (event.target.dataset.field === 'a' || event.target.dataset.field === 'b') partner[event.target.dataset.field] = event.target.value;
+      if (event.target.dataset.field === 'exactlyOneTeacher') partner.exactlyOneTeacher = event.target.checked;
+      configChanged();
+    });
+    $('partner-table').addEventListener('click', event => {
+      const button = event.target.closest('[data-delete-partner]');
+      if (!button) return;
+      state.config.partners = state.config.partners.filter(partner => partner.id !== button.dataset.deletePartner);
+      renderPartners();
+      configChanged();
+    });
+    $('add-partner-button').addEventListener('click', () => {
+      const unused = state.config.codes.filter(code => code.id !== 'J5');
+      state.config.partners.push({ id: `G${Date.now()}`, a: unused[0].id, b: unused[1].id, exactlyOneTeacher: false });
+      renderPartners();
+      configChanged();
+    });
+    $('rule-grid').addEventListener('change', event => {
+      if (!event.target.dataset.rule) return;
+      state.config.rules[event.target.dataset.rule] = event.target.checked;
+      configChanged();
+    });
+    $('reset-rules-button').addEventListener('click', () => {
+      state.config.rules = clone(NightWatchData.createConfig().rules);
+      renderRules();
+      configChanged();
+      toast('已恢复默认规则。');
+    });
+    $('reset-people-button').addEventListener('click', () => {
+      state.config.people = clone(NightWatchData.createConfig().people);
+      renderPeople();
+      configChanged();
+      toast('已恢复默认人员与可值范围。');
+    });
+    $('revalidate-button').addEventListener('click', () => { renderValidation(); renderWarnings(); toast('已按当前配置独立复核。'); });
+    $('csv-button').addEventListener('click', () => {
+      if (!state.schedule.nights.length) return;
+      download(`守夜轮班-${state.schedule.nights[0].date}.csv`, buildCsv(state.config, state.schedule.nights), 'text/csv;charset=utf-8');
+      toast('CSV 已导出，含 UTF-8 BOM，可用 Excel 打开。');
+    });
+    $('print-button').addEventListener('click', () => window.print());
+    $('backup-button').addEventListener('click', () => {
+      download(`守夜轮班备份-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), 'application/json;charset=utf-8');
+      toast('备份已导出，包含配置、班表、日期和班次相位。');
+    });
+    $('restore-button').addEventListener('click', () => $('restore-input').click());
+    $('restore-input').addEventListener('change', async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        state = normalizeState(JSON.parse(await file.text()));
+        save();
+        renderAll();
+        toast(`恢复成功：${state.schedule.nights.length} 夜。缺少相位的旧存档已自动反推。`);
+      } catch (error) {
+        toast(`恢复失败：${error.message}`, true);
+      } finally {
+        event.target.value = '';
+      }
+    });
+
+    const regenerateLatest = load();
+    renderAll();
+    if (regenerateLatest) {
+      toast('检测到旧版班表，正在按最新轮换规则重新生成…');
+      setTimeout(() => runSolve(false), 0);
+    }
+    if (!storageAvailable) toast('浏览器不允许本地自动保存，请使用“备份 JSON”保存配置与班表。', true);
+  }
+
+  return { NightWatchAppUtils: { buildCsv, csvEscape, normalizeState, weekday, APP_VERSION }, start };
+});
+
+</script>
+</body>
+</html>

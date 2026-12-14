@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+.superpowers/
+.vercel/
+*-check.py
+*-check.png
+*-check.pdf
