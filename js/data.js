@@ -84,7 +84,8 @@
         allowYeQingConsecutiveX3: true,
         equalTeacherBigNights: true,
         rotateCriticalTeacherPhases: true,
-        limitComfortableCodes: true
+        limitComfortableCodes: true,
+        balanceS1WithinPeriod: true
       },
       params: {
         periods: 3,

@@ -35,6 +35,7 @@ test('默认领域数据完整且结构预检通过', () => {
   assert.equal(cfg.rules.equalTeacherBigNights, true);
   assert.equal(cfg.rules.rotateCriticalTeacherPhases, true);
   assert.equal(cfg.rules.limitComfortableCodes, true);
+  assert.equal(cfg.rules.balanceS1WithinPeriod, true);
   assert.equal(cfg.rules.noConsecutiveBig, true);
   assert.equal(cfg.rules.noConsecutiveSmall, true);
   assert.deepEqual(NightWatchSolver.preflight(cfg), []);
@@ -68,15 +69,19 @@ test('逐期轮换集中教员后 S1/X1 为 8:8:8 且大夜保持 12:12:12', () 
     assert.deepEqual(teachers.map(name => teacherBig(cfg, nights, side, pid(cfg, name))), [12, 12, 12]);
     for (let period = 0; period < 3; period++) {
       const counts = teachers.map(name => codeCount(nights.filter(night => night.period === period), critical, pid(cfg, name))).sort((a, b) => a - b);
-      assert.deepEqual(counts, [2, 2, 4]);
+      const expected = side === 'S' ? [2, 3, 3] : [2, 2, 4];
+      assert.deepEqual(counts, expected);
     }
-    const rotated = new Set(Array.from({ length: 3 }, (_, period) => {
-      const rows = nights.filter(night => night.period === period);
-      return teachers.reduce((highest, name) => codeCount(rows, critical, pid(cfg, name)) === 4 ? name : highest, '');
-    }));
-    assert.equal(rotated.size, 3);
+    for (const name of teachers) {
+      const personalPattern = Array.from({ length: 3 }, (_, period) => {
+        const rows = nights.filter(night => night.period === period);
+        return codeCount(rows, critical, pid(cfg, name));
+      }).sort((a, b) => a - b);
+      assert.deepEqual(personalPattern, side === 'S' ? [2, 3, 3] : [2, 2, 4]);
+    }
   }
   assert.ok(NightWatchSolver.validate(cfg, nights).structural.some(item => item.rule === '集中岗位跨期轮换'));
+  assert.ok(NightWatchSolver.validate(cfg, nights).structural.some(item => item.rule === 'S1 期内均衡调班'));
   for (const code of ['J6', 'J7']) {
     const values = cfg.people.filter(item => item.codes.includes(code)).map(person => {
       const value = codeCount(nights, code, person.id);
@@ -90,6 +95,7 @@ test('逐期轮换集中教员后 S1/X1 为 8:8:8 且大夜保持 12:12:12', () 
   }
   for (let i = 1; i < nights.length; i++) {
     if (cfg.rules.rotateCriticalTeacherPhases && nights[i - 1].period !== nights[i].period) continue;
+    if (cfg.rules.balanceS1WithinPeriod && (nights[i - 1].balancedS1Swap || nights[i].balancedS1Swap)) continue;
     for (const person of cfg.people.filter(p => !p.fixedCode)) {
       const previous = Object.keys(nights[i - 1].assignments).find(code => nights[i - 1].assignments[code] === person.id);
       const current = Object.keys(nights[i].assignments).find(code => nights[i].assignments[code] === person.id);

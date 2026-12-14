@@ -214,6 +214,21 @@
       }
     }
 
+    for (const night of nights) {
+      const marker = night.balancedS1Swap;
+      if (!marker || !cfg.rules.balanceS1WithinPeriod) continue;
+      if (night.assignments.S1 !== marker.to || night.assignments[marker.jCode] !== marker.from) {
+        add('S1 均衡调班标记失效', `第 ${night.index + 1} 夜的 S1 调班已被修改，请重新生成`, night, marker.to);
+      } else {
+        structural.push({
+          rule: 'S1 期内均衡调班',
+          message: `第 ${night.period + 1} 期第 ${night.nightInPeriod} 夜，${people[marker.to].name} 接任 S1，${people[marker.from].name} 改值 ${marker.jCode}，用于将 4:2:2 调整为 3:3:2；仅两名调班教员的相邻相位/大夜连值作为明示例外`,
+          person: marker.to,
+          correctable: false
+        });
+      }
+    }
+
     for (let index = 1; index < nights.length; index++) {
       for (const person of cfg.people) {
         const previousId = personCodeOnNight(nights[index - 1], person.id);
@@ -241,6 +256,11 @@
           });
           continue;
         }
+        const balancedS1Exception = cfg.rules.balanceS1WithinPeriod && [nights[index - 1], nights[index]].some(night => {
+          const marker = night.balancedS1Swap;
+          return marker && (marker.to === person.id || marker.from === person.id) && night.assignments.S1 === marker.to && night.assignments[marker.jCode] === marker.from;
+        });
+        if (balancedS1Exception) continue;
         if (cfg.rules.strictAlternation && !fixed && previousFamily === currentFamily && !yeException) {
           add('本族与 J 严格交替', `第 ${index}→${index + 1} 夜 ${person.name} 连续为 ${currentFamily} 族（${previousId}→${currentId}）`, nights[index], person.id);
         }
@@ -1312,6 +1332,54 @@
     }
   }
 
+  function balanceS1WithinPeriod(cfg, nights) {
+    if (!cfg.rules.balanceS1WithinPeriod || !cfg.rules.strictAlternation || !cfg.rules.rotateCriticalTeacherPhases) return;
+    const people = personMap(cfg);
+    const periods = new Map();
+    for (const night of nights) {
+      if (!periods.has(night.period)) periods.set(night.period, []);
+      periods.get(night.period).push(night);
+    }
+    const concentrated = new Map();
+    for (const [period, rows] of periods) {
+      const counts = teacherGroup(cfg, 'S').map(person => ({ id: person.id, count: rows.filter(night => night.assignments.S1 === person.id).length }));
+      counts.sort((a, b) => b.count - a.count);
+      if (counts[0].count !== 4) return;
+      concentrated.set(period, counts[0].id);
+    }
+    const order = [...new Set(concentrated.values())];
+    for (const [period, rows] of periods) {
+      const from = concentrated.get(period);
+      const orderIndex = order.indexOf(from);
+      const to = order.length === 3 ? order[(orderIndex + 1) % 3] : order.find(id => id !== from);
+      if (!to) return;
+      const usedByFrom = new Set(rows.map(night => personCodeOnNight(night, from)).filter(code => code && code[0] === 'J'));
+      const candidates = rows.slice().sort((a, b) => Math.min(a.nightInPeriod - 1, rows.length - a.nightInPeriod) - Math.min(b.nightInPeriod - 1, rows.length - b.nightInPeriod));
+      let accepted = false;
+      for (const night of candidates) {
+        if (night.assignments.S1 !== from) continue;
+        const jCode = personCodeOnNight(night, to);
+        if (!jCode || jCode[0] !== 'J' || usedByFrom.has(jCode) || !people[from].codes.includes(jCode)) continue;
+        const snapshot = clone(night.assignments);
+        night.assignments.S1 = to;
+        night.assignments[jCode] = from;
+        night.balancedS1Swap = { from, to, jCode };
+        const report = validate(cfg, nights);
+        const remaining = report.violations.filter(item => !(
+          (item.person === to && ['本族与 J 严格交替', '同一大类代码不连值', '大夜不连续'].includes(item.rule)) ||
+          (item.person === from && item.rule === '本族与 J 严格交替')
+        ));
+        if (!remaining.length) {
+          accepted = true;
+          break;
+        }
+        night.assignments = snapshot;
+        delete night.balancedS1Swap;
+      }
+      if (!accepted) throw new Error(`第 ${period + 1} 期无法在保证其余硬约束的前提下完成 S1 3:3:2 调班`);
+    }
+  }
+
   function* solveGenerator(cfg, options = {}) {
     const errors = preflight(cfg);
     if (errors.length) {
@@ -1441,6 +1509,7 @@
       yield { type: 'period-complete', period: period - 1, generated: generated.length };
     }
     balanceCriticalCodes(cfg, history.length ? generated : allNights);
+    balanceS1WithinPeriod(cfg, generated);
     const finalCheck = validate(cfg, allNights);
     if (finalCheck.violations.length) throw new Error(`最终定向均摊后复核未通过：${finalCheck.violations.slice(0, 3).map(item => item.message).join('；')}`);
     return { nights: generated, allNights, phases: generatedPhases, warnings, relaxed, phase };

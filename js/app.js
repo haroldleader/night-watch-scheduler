@@ -9,7 +9,7 @@
   'use strict';
 
   const STORAGE_KEY = 'night-watch-scheduler-v1';
-  const APP_VERSION = '2026.12.14.3';
+  const APP_VERSION = '2026.12.14.4';
   const clone = value => JSON.parse(JSON.stringify(value));
   const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const weekday = date => ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -70,7 +70,8 @@
     ['requireTeacherForCritical', 'S1 / X1 必须由教员承担', '关闭后非教员也可承担关键大夜，教员轮转报告仍会单独统计。'],
     ['enforceFixedCodes', '固定代码', '梁恩凡默认固定 J5；固定人员不受交替和期内 J 去重限制。'],
     ['strictAlternation', '本族与 J 严格交替', '期内及默认跨期保持交替。开启“逐期轮换集中教员”后，仅期边界允许为换相位所必需的例外，并单独列出。'],
-    ['rotateCriticalTeacherPhases', '逐期轮换集中 S1 / X1 教员', '默认开启：三名教员逐期轮流成为集中承担者，三期 S1/X1 各 8 次，大夜仍各 12 次；关闭则跨期锁相，累计呈 12:6:6。'],
+    ['rotateCriticalTeacherPhases', '逐期轮换集中 S1 / X1 教员', '默认开启：三名教员逐期轮换，三期 S1/X1 各 8 次，大夜仍各 12 次；关闭则跨期锁相。'],
+    ['balanceS1WithinPeriod', 'S1 每期调整为 3:3:2', '从原 4:2:2 中调出 1 次给下一位轮换教员，三期仍各 8 次；两名调班教员的必要相位/大夜连值例外单列。'],
     ['noConsecutiveSameCode', '同一大类代码不连值', 'S1→S2、X1→X2 也算连值；固定代码者、叶青 X3 及集中教员换相位的期边界例外除外。'],
     ['noConsecutiveBig', '大夜不连续', '期内普通人员不得连续承担大夜；逐期更换集中教员所需的期边界例外会单列。'],
     ['noConsecutiveSmall', '小夜不连续', '期内普通人员不得连续承担 S3/X3；叶青 X3 与集中教员换相位的期边界例外除外。'],
@@ -323,7 +324,7 @@
       const analysis = NightWatchSolver.analyze(state.config, nights);
       $('critical-report').innerHTML = ['S1', 'X1'].map(code => {
         const report = analysis.critical[code];
-        return `<section class="report-side"><h4>${code} 三名教员<span>${report.changesEveryNight ? '每夜均换人' : '存在连值'}</span></h4>${countRows(report.counts, true)}<p class="report-note">${state.config.rules.rotateCriticalTeacherPhases ? '逐期轮换集中承担者，三期目标为 8:8:8；必要的期边界重接例外单列。' : state.config.rules.strictAlternation || state.config.rules.equalTeacherBigNights ? '当前规则组合下 12:6:6 是相位结构结果，不是搜索遗漏。' : '严格交替与教员大夜均等均已关闭，优先比较 8:8:8 的分散程度。'}</p></section>`;
+        return `<section class="report-side"><h4>${code} 三名教员<span>${report.changesEveryNight ? '每夜均换人' : '存在连值'}</span></h4>${countRows(report.counts, true)}<p class="report-note">${state.config.rules.balanceS1WithinPeriod ? 'S1 每期为 3:3:2，X1 保持逐期轮换；三期累计均为 8:8:8，必要调班例外单列。' : state.config.rules.rotateCriticalTeacherPhases ? '逐期轮换集中承担者，三期目标为 8:8:8；必要的期边界重接例外单列。' : state.config.rules.strictAlternation || state.config.rules.equalTeacherBigNights ? '当前规则组合下 12:6:6 是相位结构结果，不是搜索遗漏。' : '严格交替与教员大夜均等均已关闭，优先比较 8:8:8 的分散程度。'}</p></section>`;
       }).join('');
       $('big-report').innerHTML = ['S', 'X'].map(side => {
         const report = analysis.big[side];
