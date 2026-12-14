@@ -9,7 +9,7 @@
   'use strict';
 
   const STORAGE_KEY = 'night-watch-scheduler-v1';
-  const APP_VERSION = '2026.12.14.4';
+  const APP_VERSION = '2026.12.14.5';
   const clone = value => JSON.parse(JSON.stringify(value));
   const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const weekday = date => ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -69,12 +69,12 @@
     ['enforceQualifications', '可值范围', '只允许人员承担名单内代码；关闭后可能安排无相应岗位经验的人员。'],
     ['requireTeacherForCritical', 'S1 / X1 必须由教员承担', '关闭后非教员也可承担关键大夜，教员轮转报告仍会单独统计。'],
     ['enforceFixedCodes', '固定代码', '梁恩凡默认固定 J5；固定人员不受交替和期内 J 去重限制。'],
-    ['strictAlternation', '本族与 J 严格交替', '期内及默认跨期保持交替。开启“逐期轮换集中教员”后，仅期边界允许为换相位所必需的例外，并单独列出。'],
+    ['strictAlternation', '本族与 J 严格交替', '默认使用宽松相位以便轮换；大小夜不连值始终单独作为硬约束，开启后才要求本族与 J 严格交替。'],
     ['rotateCriticalTeacherPhases', '逐期轮换集中 S1 / X1 教员', '默认开启：三名教员逐期轮换，三期 S1/X1 各 8 次，大夜仍各 12 次；关闭则跨期锁相。'],
     ['balanceS1WithinPeriod', 'S1 每期调整为 3:3:2', '从原 4:2:2 中调出 1 次给下一位轮换教员，三期仍各 8 次；两名调班教员的必要相位/大夜连值例外单列。'],
     ['noConsecutiveSameCode', '同一大类代码不连值', 'S1→S2、X1→X2 也算连值；固定代码者、叶青 X3 及集中教员换相位的期边界例外除外。'],
-    ['noConsecutiveBig', '大夜不连续', '期内普通人员不得连续承担大夜；逐期更换集中教员所需的期边界例外会单列。'],
-    ['noConsecutiveSmall', '小夜不连续', '期内普通人员不得连续承担 S3/X3；叶青 X3 与集中教员换相位的期边界例外除外。'],
+    ['noConsecutiveBig', '大夜不连续', '任何夜间均不得连续承担大夜；跨期也检查，不再用连值换取教员大夜完全相等。'],
+    ['noConsecutiveSmall', '小夜不连续', '普通人员不得连续承担 S3/X3；叶青 X3 例外。每侧 8 个小夜位由 6 人分配，优先减少重复并跨期分散。'],
     ['uniquePeriodJ', '期内 J 码不重样', '跨期允许重复。叶青 4 个 J 夜只有 3 个可值 J 码，结构必重复会单列。'],
     ['limitComfortableCodes', 'J6 / J7 分别限次并长期均衡', '每人每期 J6 最多 1 次、J7 最多 1 次；叶青的结构重复只落在 J1。长期分别补低，不合并两个代码计算。'],
     ['forbidYoungYoung', '禁止 少 ↔ 少', '仅作用于搭档组；关闭后两名放单不足三年人员可搭档。'],
@@ -82,7 +82,7 @@
     ['forbidSemiSemi', '禁止 半 ↔ 半', '仅作用于搭档组；默认只有梁恩凡为半放单，因此通常不影响结果。'],
     ['enforceExactlyOneTeacher', 'J2+J3 恰好一名教员', '作用于所有勾选“恰好一名教员”的搭档组；关闭后不再限制教员人数。'],
     ['allowYeQingConsecutiveX3', '允许叶青连续 X3', '必要时用叶青的连续小夜改善轮班；关闭后叶青也严格遵守连值限制。'],
-    ['equalTeacherBigNights', '教员大夜完全均等', '默认 24 夜为 12:12:12。代价是同侧放单只剩 12 个大夜位，必有一人归零；关闭后回到教员 12:9:9 的均分口径。']
+    ['equalTeacherBigNights', '教员大夜完全均等', '默认关闭，优先保证大小夜不连值。开启后追求 12:12:12，但可能减少可排组合；报告始终展示实际次数。']
   ];
 
   function start() {

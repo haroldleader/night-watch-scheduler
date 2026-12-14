@@ -25,7 +25,8 @@
   const isTeacher = person => person && person.qualification === '教员';
   const isFixed = (cfg, person) => cfg.rules.enforceFixedCodes && Boolean(person.fixedCode);
   const isYeQingX3 = (cfg, person, previousCode, currentCode) =>
-    cfg.rules.allowYeQingConsecutiveX3 && person.name === '叶青' && previousCode === 'X3' && currentCode === 'X3';
+    cfg.rules.allowYeQingConsecutiveX3 && person.name === '叶青' &&
+    ((previousCode === 'X3' && currentCode === 'X3') || (previousCode === currentCode && ['J1', 'J6', 'J7'].includes(currentCode)));
   const familyCode = code => code && code.family !== 'J';
   const sideCodes = (cfg, side) => cfg.codes.filter(code => code.family === side).map(code => code.id);
   const sidePeople = (cfg, side) => cfg.people.filter(person => person.codes.some(code => codeMap(cfg)[code] && codeMap(cfg)[code].family === side));
@@ -242,11 +243,7 @@
         const currentFamily = current.family === 'J' ? 'J' : current.family;
         const rotationBoundary = cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && !fixed &&
           nights[index - 1].period !== nights[index].period;
-        const needsRotationException =
-          (cfg.rules.strictAlternation && previousFamily === currentFamily && !yeException) ||
-          (cfg.rules.noConsecutiveSameCode && previous.group === current.group && !yeException) ||
-          (cfg.rules.noConsecutiveBig && previous.big && current.big) ||
-          (cfg.rules.noConsecutiveSmall && previous.small && current.small && !yeException);
+        const needsRotationException = cfg.rules.strictAlternation && previousFamily === currentFamily && !yeException;
         if (rotationBoundary && needsRotationException) {
           structural.push({
             rule: '集中岗位跨期轮换',
@@ -254,17 +251,16 @@
             person: person.id,
             correctable: false
           });
-          continue;
         }
         const balancedS1Exception = cfg.rules.balanceS1WithinPeriod && [nights[index - 1], nights[index]].some(night => {
           const marker = night.balancedS1Swap;
           return marker && (marker.to === person.id || marker.from === person.id) && night.assignments.S1 === marker.to && night.assignments[marker.jCode] === marker.from;
         });
         if (balancedS1Exception) continue;
-        if (cfg.rules.strictAlternation && !fixed && previousFamily === currentFamily && !yeException) {
+        if (cfg.rules.strictAlternation && !fixed && !rotationBoundary && previousFamily === currentFamily && !yeException) {
           add('本族与 J 严格交替', `第 ${index}→${index + 1} 夜 ${person.name} 连续为 ${currentFamily} 族（${previousId}→${currentId}）`, nights[index], person.id);
         }
-        if (cfg.rules.noConsecutiveSameCode && !fixed && previous.group === current.group && !yeException) {
+        if (cfg.rules.noConsecutiveSameCode && !fixed && previous.group === current.group && !yeException && !(rotationBoundary && previous.family === 'J' && current.family === 'J')) {
           add('同一大类代码不连值', `第 ${index}→${index + 1} 夜 ${person.name} 连值同大类 ${previousId}→${currentId}`, nights[index], person.id);
         }
         if (cfg.rules.noConsecutiveBig && previous.big && current.big) {
@@ -421,17 +417,16 @@
     if (isFixed(cfg, person) && person.fixedCode !== code.id) return false;
     if (cfg.rules.requireTeacherForCritical && (code.id === 'S1' || code.id === 'X1') && !isTeacher(person)) return false;
     if (!previousNight) return true;
-    if (allowPhaseRotation) return true;
     const previousId = personCodeOnNight(previousNight, person.id);
     const previous = codeMap(cfg)[previousId];
     if (!previous) return true;
     const yeException = isYeQingX3(cfg, person, previousId, code.id);
-    if (cfg.rules.strictAlternation && !isFixed(cfg, person) && !yeException) {
+    if (cfg.rules.strictAlternation && !isFixed(cfg, person) && !yeException && !allowPhaseRotation) {
       const previousFamily = previous.family === 'J' ? 'J' : previous.family;
       const currentFamily = code.family === 'J' ? 'J' : code.family;
       if (previousFamily === currentFamily) return false;
     }
-    if (cfg.rules.noConsecutiveSameCode && !isFixed(cfg, person) && previous.group === code.group && !yeException) return false;
+    if (cfg.rules.noConsecutiveSameCode && !isFixed(cfg, person) && previous.group === code.group && !yeException && !(allowPhaseRotation && previous.family === 'J' && code.family === 'J')) return false;
     if (cfg.rules.noConsecutiveBig && previous.big && code.big) return false;
     if (cfg.rules.noConsecutiveSmall && previous.small && code.small && !yeException) return false;
     return true;
@@ -516,7 +511,7 @@
       const code = codes[orderedCodes[codeIndex]];
       for (const person of shuffled(remaining, context.rng)) {
         if (context.criticalTargets && context.criticalTargets[person.id] != null && context.counts[person.id][code.id] >= context.criticalTargets[person.id]) continue;
-        if (cfg.rules.equalTeacherBigNights && code.big && activeTeachers.length === 2 && !isTeacher(person)) continue;
+        if (cfg.rules.equalTeacherBigNights && code.big && activeTeachers.length === 2 && !isTeacher(person) && !context.allowPhaseRotation) continue;
         if (!assignmentAllowed(cfg, person, code, context.previous, context.allowPhaseRotation)) continue;
         assignments[code.id] = person.id;
         const delta = assignmentScore(cfg, context.counts, person, code);
@@ -802,16 +797,13 @@
       const reused = reusePreviousPeriod();
       if (reused) return reused;
     }
-    if (options.allowPhaseRotation) {
-      options.comfortPlan = comfortPlan;
-      return yield* buildPeriodLegacy(cfg, options);
-    }
+    if (options.allowPhaseRotation) options.comfortPlan = comfortPlan;
     const table = [];
     for (let parity = 0; parity < 2; parity++) {
       const context = createPeriodContext(cfg, options.counts, options.phase, parity === 0 ? options.previous : null, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
       context.nightInPeriod = parity;
       context.allowPhaseRotation = Boolean(options.allowPhaseRotation && parity === 0);
-      context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+      context.criticalTargets = options.allowPhaseRotation ? null : criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
       context.comfortTargets = options.comfortTargets;
       context.comfortPlan = comfortPlan;
       context.candidateLimit = 200;
@@ -919,7 +911,7 @@
 
   function* buildPeriodLegacy(cfg, options) {
     const fastContext = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
-    fastContext.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    fastContext.criticalTargets = options.allowPhaseRotation ? null : criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
     fastContext.comfortTargets = options.comfortTargets;
     fastContext.comfortPlan = options.comfortPlan;
     const fastRows = [];
@@ -964,7 +956,7 @@
     if (!options.allowBacktrack) return null;
 
     const context = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, options.relaxLevel);
-    context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    context.criticalTargets = options.allowPhaseRotation ? null : criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
     context.comfortTargets = options.comfortTargets;
     context.comfortPlan = options.comfortPlan;
     const rows = [];
@@ -1166,13 +1158,67 @@
     {"S1":"P03","S2":"P06","S3":"P04","X1":"P09","X2":"P08","X3":"P10","J5":"P13","J1":"P12","J7":"P01","J2":"P02","J6":"P07","J3":"P05","J4":"P11"}
   ];
 
-  function balancedSchedule(cfg, startDate) {
-    const rows = DEFAULT_BALANCED_TEMPLATE.map((assignments, index) => ({
-      index, period: Math.floor(index / 8), nightInPeriod: index % 8 + 1,
-      date: addDays(startDate, index), assignments: clone(assignments)
-    }));
-    if (validate(cfg, rows).violations.some(item => item.rule !== '舒适代码期限次')) return null;
-    const phases = Array.from({ length: 3 }, (_, period) => {
+  const BALANCED_NO_CONSECUTIVE_TEMPLATE = [
+    {"S1":"P02","S2":"P04","S3":"P01","X1":"P08","X2":"P11","X3":"P07","J5":"P13","J7":"P12","J4":"P05","J3":"P06","J6":"P10","J1":"P03","J2":"P09"},
+    {"S1":"P03","S2":"P05","S3":"P06","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J7":"P11","J1":"P01","J4":"P02","J3":"P04","J2":"P07","J6":"P08"},
+    {"S1":"P01","S2":"P04","S3":"P02","X1":"P07","X2":"P11","X3":"P08","J5":"P13","J6":"P12","J3":"P05","J4":"P06","J7":"P10","J2":"P03","J1":"P09"},
+    {"S1":"P03","S2":"P06","S3":"P05","X1":"P09","X2":"P10","X3":"P07","J5":"P13","J4":"P11","J7":"P08","J3":"P01","J6":"P02","J1":"P12","J2":"P04"},
+    {"S1":"P01","S2":"P04","S3":"P02","X1":"P07","X2":"P08","X3":"P11","J1":"P12","J5":"P13","J2":"P10","J7":"P05","J6":"P06","J3":"P03","J4":"P09"},
+    {"S1":"P03","S2":"P06","S3":"P05","X1":"P09","X2":"P10","X3":"P08","J5":"P13","J2":"P11","J1":"P12","J3":"P02","J6":"P01","J7":"P04","J4":"P07"},
+    {"S1":"P02","S2":"P04","S3":"P01","X1":"P08","X2":"P11","X3":"P07","J1":"P12","J5":"P13","J2":"P05","J7":"P06","J4":"P10","J6":"P03","J3":"P09"},
+    {"S1":"P03","S2":"P05","S3":"P06","X1":"P09","X2":"P10","X3":"P12","J5":"P13","J3":"P11","J6":"P04","J4":"P08","J2":"P01","J1":"P02","J7":"P07"},
+    {"S1":"P01","S2":"P06","S3":"P04","X1":"P08","X2":"P11","X3":"P09","J5":"P13","J6":"P12","J2":"P02","J1":"P07","J4":"P03","J7":"P05","J3":"P10"},
+    {"S1":"P02","S2":"P05","S3":"P03","X1":"P07","X2":"P10","X3":"P12","J5":"P13","J2":"P06","J6":"P11","J1":"P04","J4":"P01","J3":"P08","J7":"P09"},
+    {"S1":"P01","S2":"P06","S3":"P04","X1":"P08","X2":"P11","X3":"P09","J5":"P13","J2":"P05","J7":"P12","J1":"P10","J4":"P02","J6":"P03","J3":"P07"},
+    {"S1":"P02","S2":"P05","S3":"P03","X1":"P07","X2":"P10","X3":"P12","J5":"P13","J7":"P06","J3":"P11","J4":"P04","J1":"P01","J2":"P08","J6":"P09"},
+    {"S1":"P01","S2":"P06","S3":"P04","X1":"P09","X2":"P11","X3":"P08","J1":"P12","J5":"P13","J3":"P05","J2":"P03","J6":"P02","J4":"P07","J7":"P10"},
+    {"S1":"P03","S2":"P05","S3":"P02","X1":"P07","X2":"P10","X3":"P09","J5":"P13","J6":"P06","J1":"P12","J3":"P01","J4":"P08","J2":"P04","J7":"P11"},
+    {"S1":"P01","S2":"P06","S3":"P04","X1":"P09","X2":"P08","X3":"P11","J1":"P12","J5":"P13","J4":"P05","J7":"P02","J3":"P03","J6":"P07","J2":"P10"},
+    {"S1":"P03","S2":"P05","S3":"P02","X1":"P07","X2":"P10","X3":"P08","J5":"P13","J3":"P06","J4":"P11","J2":"P09","J7":"P01","J6":"P04","J1":"P12"},
+    {"S1":"P01","S2":"P04","S3":"P03","X1":"P08","X2":"P11","X3":"P10","J5":"P13","J4":"P06","J3":"P05","J6":"P09","J7":"P12","J1":"P02","J2":"P07"},
+    {"S1":"P02","S2":"P06","S3":"P05","X1":"P09","X2":"P07","X3":"P12","J5":"P13","J7":"P11","J4":"P01","J1":"P03","J6":"P04","J2":"P08","J3":"P10"},
+    {"S1":"P03","S2":"P04","S3":"P01","X1":"P08","X2":"P11","X3":"P10","J5":"P13","J6":"P12","J4":"P05","J3":"P06","J2":"P02","J7":"P07","J1":"P09"},
+    {"S1":"P02","S2":"P05","S3":"P06","X1":"P07","X2":"P09","X3":"P12","J5":"P13","J2":"P11","J7":"P04","J6":"P10","J1":"P01","J4":"P03","J3":"P08"},
+    {"S1":"P03","S2":"P04","S3":"P01","X1":"P08","X2":"P10","X3":"P11","J1":"P12","J5":"P13","J6":"P05","J2":"P06","J3":"P07","J4":"P02","J7":"P09"},
+    {"S1":"P02","S2":"P06","S3":"P05","X1":"P07","X2":"P09","X3":"P12","J5":"P13","J4":"P11","J3":"P04","J1":"P10","J2":"P01","J7":"P03","J6":"P08"},
+    {"S1":"P01","S2":"P04","S3":"P03","X1":"P08","X2":"P11","X3":"P10","J1":"P12","J5":"P13","J4":"P09","J2":"P05","J7":"P06","J3":"P02","J6":"P07"},
+    {"S1":"P02","S2":"P05","S3":"P06","X1":"P09","X2":"P07","X3":"P12","J5":"P13","J3":"P11","J1":"P04","J4":"P10","J2":"P03","J7":"P08","J6":"P01"}
+  ];
+
+  function balancedSchedule(cfg, startDate, periodCount = 3) {
+    const template = cfg.rules.noConsecutiveBig ? BALANCED_NO_CONSECUTIVE_TEMPLATE : DEFAULT_BALANCED_TEMPLATE;
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let rows = null;
+    for (const order of orders) {
+      const candidate = Array.from({ length: periodCount * 8 }, (_, index) => ({
+        index, period: Math.floor(index / 8), nightInPeriod: index % 8 + 1,
+        date: addDays(startDate, index), assignments: clone(template[order[Math.floor(index / 8) % 3] * 8 + index % 8])
+      }));
+      if (!validate(cfg, candidate).violations.some(item => item.rule !== '舒适代码期限次')) {
+        rows = candidate;
+        break;
+      }
+    }
+    if (!rows) {
+      const candidate = Array.from({ length: periodCount * 8 }, (_, index) => ({
+        index, period: Math.floor(index / 8), nightInPeriod: index % 8 + 1,
+        date: addDays(startDate, index), assignments: clone(template[index % template.length])
+      }));
+      for (let index = 24; index < candidate.length; index += 8) {
+        const snapshot = clone(candidate[index].assignments);
+        for (const [first, second] of [['S1', 'S2'], ['S1', 'S3'], ['S2', 'S3'], ['X1', 'X2'], ['X1', 'X3'], ['X2', 'X3']]) {
+          if (!swapAllowed(cfg, candidate, index, first, second)) continue;
+          if (!validate(cfg, candidate).violations.some(item => item.rule !== '舒适代码期限次')) {
+            rows = candidate;
+            break;
+          }
+          candidate[index].assignments = snapshot;
+        }
+        if (rows) break;
+      }
+    }
+    if (!rows) return null;
+    const phases = Array.from({ length: periodCount }, (_, period) => {
       const bits = {};
       for (const person of cfg.people) {
         if (isFixed(cfg, person)) continue;
@@ -1181,7 +1227,7 @@
       }
       return { period, bits, relaxLevel: 0 };
     });
-    return { nights: rows, allNights: rows, phases, warnings: [], relaxed: false, phase: phases[2].bits };
+    return { nights: rows, allNights: rows, phases, warnings: [], relaxed: false, phase: phases[phases.length - 1].bits };
   }
 
   const ROTATED_BALANCED_TEMPLATE = [
@@ -1262,7 +1308,7 @@
 
   function templatePeriod(cfg, options) {
     if (options.nightsPerPeriod !== DEFAULT_PERIOD_TEMPLATE.length || (options.previous && cfg.rules.rotateCriticalTeacherPhases) || (!cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights)) return null;
-    const rows = DEFAULT_PERIOD_TEMPLATE.map((assignments, nightInPeriod) => ({
+    const rows = (cfg.rules.limitComfortableCodes ? ROTATED_COMFORT_TEMPLATE.slice(0, DEFAULT_PERIOD_TEMPLATE.length) : DEFAULT_PERIOD_TEMPLATE).map((assignments, nightInPeriod) => ({
       index: options.startIndex + nightInPeriod,
       period: options.period,
       nightInPeriod: nightInPeriod + 1,
@@ -1380,6 +1426,109 @@
     }
   }
 
+  function balanceSmallCodes(cfg, nights, editableStart = 0) {
+    for (const side of ['S', 'X']) {
+      const small = side === 'S' ? 'S3' : 'X3';
+      const secondBig = side === 'S' ? 'S2' : 'X2';
+      const eligible = sidePeople(cfg, side).filter(person => person.codes.includes(small) && person.name !== '梁恩凡');
+      const values = () => eligible.map(person => nights.filter(night => night.assignments[small] === person.id).length);
+      for (let pass = 0; pass < 60; pass++) {
+        const currentCost = pairCost(values());
+        let best = null;
+        for (let index = editableStart; index < nights.length; index++) {
+          const snapshot = clone(nights[index].assignments);
+          if (swapAllowed(cfg, nights, index, small, secondBig)) {
+            const cost = pairCost(values());
+            if (cost < currentCost && (!best || cost < best.cost)) best = { index, snapshot, cost };
+            nights[index].assignments = snapshot;
+          }
+          for (const person of eligible) {
+            const jCode = Object.keys(nights[index].assignments).find(code => nights[index].assignments[code] === person.id && ['J1', 'J2', 'J3', 'J4', 'J6', 'J7'].includes(code));
+            if (!jCode) continue;
+            const jSnapshot = clone(nights[index].assignments);
+            if (!swapAllowed(cfg, nights, index, small, jCode) || validate(cfg, nights).violations.length) {
+              nights[index].assignments = jSnapshot;
+              continue;
+            }
+            const cost = pairCost(values());
+            if (cost < currentCost && (!best || cost < best.cost)) best = { index, snapshot: jSnapshot, cost };
+            nights[index].assignments = jSnapshot;
+          }
+        }
+        if (!best) break;
+        nights[best.index].assignments = best.snapshot;
+      }
+      if (side === 'X' && cfg.rules.allowYeQingConsecutiveX3) {
+        const ye = cfg.people.find(person => person.name === '叶青');
+        for (let pass = 0; pass < 12; pass++) {
+          let moved = false;
+          for (let index = editableStart; index < nights.length && !moved; index++) {
+            if (nights[index].assignments.X3 !== ye.id) continue;
+            for (const jCode of ['J1', 'J6', 'J7']) {
+              const snapshot = clone(nights[index].assignments);
+              const other = nights[index].assignments[jCode];
+              if (!other || other === ye.id) continue;
+              nights[index].assignments.X3 = other;
+              nights[index].assignments[jCode] = ye.id;
+              if (!validate(cfg, nights).violations.length) {
+                moved = true;
+                break;
+              }
+              nights[index].assignments = snapshot;
+            }
+          }
+          if (!moved) break;
+        }
+      }
+      const seen = new Set();
+      let bestCost = pairCost(values());
+      let bestAssignments = nights.map(night => clone(night.assignments));
+      function search(depth) {
+        const current = values();
+        const cost = pairCost(current);
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestAssignments = nights.map(night => clone(night.assignments));
+        }
+        if (cost === 0) return true;
+        if (depth >= 24) return false;
+        const signature = current.join(',');
+        if (seen.has(signature)) return false;
+        seen.add(signature);
+        const actions = [];
+        for (let index = editableStart; index < nights.length; index++) {
+          const snapshot = clone(nights[index].assignments);
+          if (swapAllowed(cfg, nights, index, small, secondBig)) {
+            const after = values();
+            actions.push({ index, snapshot, cost: pairCost(after) });
+            nights[index].assignments = snapshot;
+          }
+          for (const person of eligible) {
+            const jCode = Object.keys(nights[index].assignments).find(code => nights[index].assignments[code] === person.id && ['J1', 'J2', 'J3', 'J4'].includes(code));
+            if (!jCode) continue;
+            const jSnapshot = clone(nights[index].assignments);
+            if (!swapAllowed(cfg, nights, index, small, jCode) || validate(cfg, nights).violations.length) {
+              nights[index].assignments = jSnapshot;
+              continue;
+            }
+            const after = values();
+            actions.push({ index, snapshot: jSnapshot, cost: pairCost(after) });
+            nights[index].assignments = jSnapshot;
+          }
+        }
+        actions.sort((a, b) => a.cost - b.cost);
+        for (const action of actions) {
+          if (!swapAllowed(cfg, nights, action.index, small, secondBig)) continue;
+          if (search(depth + 1)) return true;
+          nights[action.index].assignments = action.snapshot;
+        }
+        return false;
+      }
+      search(0);
+      if (pairCost(values()) !== 0) for (let index = 0; index < nights.length; index++) nights[index].assignments = bestAssignments[index];
+    }
+  }
+
   function* solveGenerator(cfg, options = {}) {
     const errors = preflight(cfg);
     if (errors.length) {
@@ -1415,6 +1564,10 @@
     let phase = options.phase || (history.length && cfg.rules.strictAlternation ? inferNextPhase(cfg, history) : null);
     let startDate = options.startDate || (history.length ? addDays(history[history.length - 1].date, 1) : cfg.params.startDate);
     let period = history.length ? history[history.length - 1].period + 1 : 0;
+    if (!history.length && !cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) {
+      const constructed = balancedSchedule(cfg, startDate, periods);
+      if (constructed) return constructed;
+    }
 
     for (let periodOffset = 0; periodOffset < periods; periodOffset++) {
       if (cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && allNights.length) phase = null;
@@ -1483,8 +1636,8 @@
           usedRelaxLevel = 0;
         }
       }
-      if (!periodRows && !history.length && periods === 3 && nightsPerPeriod === 8 && !cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) {
-        const fallback = balancedSchedule(cfg, options.startDate || cfg.params.startDate);
+      if (!periodRows && !history.length && !cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) {
+        const fallback = balancedSchedule(cfg, options.startDate || cfg.params.startDate, periods);
         if (fallback) return fallback;
       }
       if (!periodRows) throw new Error(`第 ${period + 1} 期在 ${budget}ms 预算内未找到完整班表，请增加求解预算或调整人员、搭档与规则；未返回半成品班表`);
@@ -1509,6 +1662,10 @@
       yield { type: 'period-complete', period: period - 1, generated: generated.length };
     }
     balanceCriticalCodes(cfg, history.length ? generated : allNights);
+    if (!cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) {
+      balanceSmallCodes(cfg, allNights, history.length);
+      balanceSmallCodes(cfg, allNights, history.length);
+    }
     balanceS1WithinPeriod(cfg, generated);
     const finalCheck = validate(cfg, allNights);
     if (finalCheck.violations.length) throw new Error(`最终定向均摊后复核未通过：${finalCheck.violations.slice(0, 3).map(item => item.message).join('；')}`);

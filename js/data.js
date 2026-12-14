@@ -72,7 +72,7 @@
         enforceQualifications: true,
         requireTeacherForCritical: true,
         enforceFixedCodes: true,
-        strictAlternation: true,
+        strictAlternation: false,
         noConsecutiveSameCode: true,
         noConsecutiveBig: true,
         noConsecutiveSmall: true,
@@ -82,10 +82,10 @@
         forbidSemiSemi: true,
         enforceExactlyOneTeacher: true,
         allowYeQingConsecutiveX3: true,
-        equalTeacherBigNights: true,
+        equalTeacherBigNights: false,
         rotateCriticalTeacherPhases: true,
         limitComfortableCodes: true,
-        balanceS1WithinPeriod: true
+        balanceS1WithinPeriod: false
       },
       params: {
         periods: 3,
