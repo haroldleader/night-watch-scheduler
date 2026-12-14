@@ -13,7 +13,7 @@
       <span class="brand-mark" aria-hidden="true"><i></i></span>
       <div><h1>守夜轮班</h1><p>民航管制单位 · 离线排班工作台</p></div>
     </div>
-    <div class="topbar-status"><span id="save-status">本机自动保存</span><span class="offline-badge">离线可用</span><span class="version-badge">版本 2026.12.14.2</span></div>
+    <div class="topbar-status"><span id="save-status">本机自动保存</span><span class="offline-badge">离线可用</span><span class="version-badge">版本 2026.12.14.3</span></div>
     <div class="primary-actions">
       <button class="button secondary" id="continue-button" type="button">续排下一期</button>
       <button class="button primary" id="generate-button" type="button">生成排班</button>
@@ -46,7 +46,7 @@
         <label>生成期数<input id="periods" type="number" min="1" max="12" value="3" required></label>
         <label>每期夜数<input id="nights-per-period" type="number" min="8" max="14" step="2" value="8" required></label>
         <label>求解预算（毫秒）<input id="time-budget" type="number" min="500" max="60000" step="500" value="6000" required></label>
-        <label>随机种子<input id="seed" type="number" min="1" max="2147483647" value="20261214"></label>
+        <label>随机种子<input id="seed" type="number" min="1" max="2147483647" value="1"></label>
       </form>
       <div class="metric-row" id="metric-row">
         <div class="metric"><span>已排夜数</span><strong id="metric-nights">0</strong></div>
@@ -97,6 +97,7 @@
         <article class="report-card"><div class="report-title"><h3>教员轮转体检</h3><span>S1 / X1</span></div><div id="critical-report"></div></article>
         <article class="report-card"><div class="report-title"><h3>教员大夜均衡体检</h3><span>含放单 0 次</span></div><div id="big-report"></div></article>
       </div>
+      <article class="report-card wide"><div class="report-title"><h3>J6 / J7 舒适代码均衡</h3><span>分别统计 · 每人每期各最多 1 次</span></div><div id="comfort-report"></div></article>
       <article class="report-card wide"><div class="report-title"><h3>公平均衡明细</h3><span>代码侧 + 个人侧</span></div><div id="fairness-report"></div></article>
     </section>
 

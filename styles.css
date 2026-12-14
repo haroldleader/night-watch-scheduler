@@ -170,6 +170,8 @@ button:disabled { cursor: wait; opacity: .45; }
 .count-value { text-align: right; font-variant-numeric: tabular-nums; }
 .report-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .fairness-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+#comfort-report { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+#comfort-report .report-side { padding: 0; border-top: 0; }
 .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .mini-table th, .mini-table td { padding: 9px 7px; border-bottom: 1px solid #e8eaee; text-align: left; }
 .mini-table th { color: var(--muted); font-weight: 500; }
@@ -264,7 +266,7 @@ body {
   .topbar { grid-template-columns: 1fr auto; }
   .topbar-status { display: none; }
   .parameter-strip { grid-template-columns: repeat(3, 1fr); }
-  .report-grid, .fairness-columns { grid-template-columns: 1fr; }
+  .report-grid, .fairness-columns, #comfort-report { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .topbar { grid-template-columns: 1fr; gap: 16px; }

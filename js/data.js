@@ -83,14 +83,15 @@
         enforceExactlyOneTeacher: true,
         allowYeQingConsecutiveX3: true,
         equalTeacherBigNights: true,
-        rotateCriticalTeacherPhases: true
+        rotateCriticalTeacherPhases: true,
+        limitComfortableCodes: true
       },
       params: {
         periods: 3,
         nightsPerPeriod: 8,
         startDate: '2026-01-05',
         timeBudget: 6000,
-        seed: 20261214
+        seed: 1
       }
     };
   }

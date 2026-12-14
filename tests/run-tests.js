@@ -34,6 +34,7 @@ test('默认领域数据完整且结构预检通过', () => {
   assert.equal(cfg.rules.strictAlternation, true);
   assert.equal(cfg.rules.equalTeacherBigNights, true);
   assert.equal(cfg.rules.rotateCriticalTeacherPhases, true);
+  assert.equal(cfg.rules.limitComfortableCodes, true);
   assert.equal(cfg.rules.noConsecutiveBig, true);
   assert.equal(cfg.rules.noConsecutiveSmall, true);
   assert.deepEqual(NightWatchSolver.preflight(cfg), []);
@@ -76,6 +77,17 @@ test('逐期轮换集中教员后 S1/X1 为 8:8:8 且大夜保持 12:12:12', () 
     assert.equal(rotated.size, 3);
   }
   assert.ok(NightWatchSolver.validate(cfg, nights).structural.some(item => item.rule === '集中岗位跨期轮换'));
+  for (const code of ['J6', 'J7']) {
+    const values = cfg.people.filter(item => item.codes.includes(code)).map(person => {
+      const value = codeCount(nights, code, person.id);
+      assert.ok(value >= 1, `${person.name} 的 ${code} 长期为 0 次`);
+      for (let period = 0; period < 3; period++) {
+        assert.ok(codeCount(nights.filter(night => night.period === period), code, person.id) <= 1, `${person.name} 第 ${period + 1} 期 ${code} 超过 1 次`);
+      }
+      return value;
+    });
+    assert.ok(Math.max(...values) - Math.min(...values) <= 2, `${code} 长期极差超过 2`);
+  }
   for (let i = 1; i < nights.length; i++) {
     if (cfg.rules.rotateCriticalTeacherPhases && nights[i - 1].period !== nights[i].period) continue;
     for (const person of cfg.people.filter(p => !p.fixedCode)) {

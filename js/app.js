@@ -9,7 +9,7 @@
   'use strict';
 
   const STORAGE_KEY = 'night-watch-scheduler-v1';
-  const APP_VERSION = '2026.12.14.2';
+  const APP_VERSION = '2026.12.14.3';
   const clone = value => JSON.parse(JSON.stringify(value));
   const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const weekday = date => ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][new Date(`${date}T00:00:00Z`).getUTCDay()];
@@ -75,6 +75,7 @@
     ['noConsecutiveBig', '大夜不连续', '期内普通人员不得连续承担大夜；逐期更换集中教员所需的期边界例外会单列。'],
     ['noConsecutiveSmall', '小夜不连续', '期内普通人员不得连续承担 S3/X3；叶青 X3 与集中教员换相位的期边界例外除外。'],
     ['uniquePeriodJ', '期内 J 码不重样', '跨期允许重复。叶青 4 个 J 夜只有 3 个可值 J 码，结构必重复会单列。'],
+    ['limitComfortableCodes', 'J6 / J7 分别限次并长期均衡', '每人每期 J6 最多 1 次、J7 最多 1 次；叶青的结构重复只落在 J1。长期分别补低，不合并两个代码计算。'],
     ['forbidYoungYoung', '禁止 少 ↔ 少', '仅作用于搭档组；关闭后两名放单不足三年人员可搭档。'],
     ['forbidYoungSemi', '禁止 少 ↔ 半', '仅作用于搭档组；关闭后放单不足三年与半放单可搭档。'],
     ['forbidSemiSemi', '禁止 半 ↔ 半', '仅作用于搭档组；默认只有梁恩凡为半放单，因此通常不影响结果。'],
@@ -316,6 +317,7 @@
         $('critical-report').innerHTML = '<p class="report-note">生成班表后显示 S1/X1 教员轮转。</p>';
         $('big-report').innerHTML = '<p class="report-note">生成班表后显示教员与放单大夜统计。</p>';
         $('fairness-report').innerHTML = '<p class="report-note">生成班表后显示逐代码与逐人明细。</p>';
+        $('comfort-report').innerHTML = '';
         return;
       }
       const analysis = NightWatchSolver.analyze(state.config, nights);
@@ -329,6 +331,10 @@
         return `<section class="report-side"><h4>${side === 'S' ? '上半夜 S1+S2' : '下半夜 X1+X2'}<span>${report.teacherEqual ? `教员相等 ${teacherValues[0] || 0}:${teacherValues[0] || 0}:${teacherValues[0] || 0}` : '教员尚未拉平'}</span></h4>${countRows(report.teachers, true)}<p class="report-note">同侧放单大夜（含 0 次）</p>${countRows(report.nonTeachers, false)}</section>`;
       }).join('') + '<p class="report-note">教员均等时，每侧 48 个大夜位中教员占 36 个，放单只能分剩余 12 个，因此两种均等无法同时成立。</p>';
       const people = peopleById();
+      $('comfort-report').innerHTML = ['J6', 'J7'].map(code => {
+        const report = analysis.codes[code];
+        return `<section class="report-side"><h4>${code} 独立长期分布<span>极差 ${report.range}</span></h4>${countRows(report.counts, false)}<p class="report-note">按可值人员分别比较；每人每期最多 1 次，不与另一代码合并平均。</p></section>`;
+      }).join('');
       const codeRows = state.config.codes.map(code => {
         const report = analysis.codes[code.id];
         const distribution = Object.entries(report.counts).map(([id, value]) => `${people[id].name} ${value}`).join('，');

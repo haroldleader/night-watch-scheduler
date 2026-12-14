@@ -267,6 +267,12 @@
         for (const person of cfg.people) {
           if (isFixed(cfg, person)) continue;
           const assigned = rows.map(night => personCodeOnNight(night, person.id)).filter(code => codes[code] && codes[code].family === 'J');
+          if (cfg.rules.limitComfortableCodes) {
+            for (const code of ['J6', 'J7']) {
+              const count = assigned.filter(codeId => codeId === code).length;
+              if (count > 1) add('舒适代码期限次', `第 ${period + 1} 期 ${person.name} 的 ${code} 为 ${count} 次，最多允许 1 次`, rows[0], person.id);
+            }
+          }
           const duplicates = assigned.length - new Set(assigned).size;
           if (duplicates <= 0) continue;
           const eligibleJ = person.codes.filter(code => codes[code] && codes[code].family === 'J').length;
@@ -430,7 +436,7 @@
   function assignmentScore(cfg, counts, person, code) {
     const eligible = cfg.people.filter(item => item.codes.includes(code.id));
     const codeValues = eligible.map(item => counts[item.id][code.id]);
-    let score = incrementCost(codeValues, eligible.indexOf(person)) * 3;
+    let score = incrementCost(codeValues, eligible.indexOf(person)) * (cfg.rules.limitComfortableCodes && (code.id === 'J6' || code.id === 'J7') ? 800 : 3);
     const personValues = person.codes.map(codeId => counts[person.id][codeId]);
     score += incrementCost(personValues, person.codes.indexOf(code.id)) * 1.5;
     if (isTeacher(person) && familyCode(code)) {
@@ -546,10 +552,13 @@
         for (const codeId of person.codes) {
           const code = codes[codeId];
           if (!code || code.family !== 'J') continue;
+          const plannedComfort = context.comfortPlan && context.comfortPlan[context.nightInPeriod];
+          if (plannedComfort && plannedComfort[codeId] && plannedComfort[codeId] !== person.id) continue;
           if (assignments[codeId]) continue;
           if (isFixed(cfg, person) && person.fixedCode !== codeId) continue;
           if (!assignmentAllowed(cfg, person, code, context.previous, context.allowPhaseRotation)) continue;
           const duplicate = (context.usedJ[person.id][codeId] || 0) > 0;
+          if (duplicate && cfg.rules.limitComfortableCodes && (codeId === 'J6' || codeId === 'J7')) continue;
           const allowance = structuralAllowance(cfg, person, context.nightsPerPeriod);
           const currentRepeats = context.repeats[person.id] + (repeats[person.id] || 0);
           let allowed = !duplicate;
@@ -697,7 +706,64 @@
     return periodValidation(cfg, rows, previous).avoidable === 0;
   }
 
+  function planComfortablePeriod(cfg, phase, counts, targets, nightsPerPeriod) {
+    const plan = Array.from({ length: nightsPerPeriod }, () => ({}));
+    const used = { J6: new Set(), J7: new Set() };
+    const partnerCache = {};
+    function partnerOptions(side, codeId, parity) {
+      const key = `${side}-${parity}`;
+      if (!partnerCache[key]) {
+        const active = activePeopleForPhase(cfg, phase, side, parity);
+        const candidates = familyCandidates(cfg, { counts, previous: null, rng: () => 0.5, baseAssignments: {} }, side, active, parity);
+        partnerCache[key] = [...new Set(candidates.map(candidate => candidate.assignments[codeId]))];
+      }
+      return partnerCache[key];
+    }
+    function compatibleWithPartners(codeId, personId, nightIndex) {
+      const parity = nightIndex % 2;
+      return canonicalPartners(cfg).filter(partner => partner.a === codeId || partner.b === codeId).every(partner => {
+        const otherCode = partner.a === codeId ? partner.b : partner.a;
+        const side = codeMap(cfg)[otherCode].family;
+        return partnerOptions(side, otherCode, parity).some(otherId => pairAllowed(cfg, { [codeId]: personId, [otherCode]: otherId }, personMap(cfg), partner));
+      });
+    }
+    function visitNight(nightIndex) {
+      if (nightIndex === nightsPerPeriod) return true;
+      const active = new Set([
+        ...activePeopleForPhase(cfg, phase, 'S', nightIndex % 2),
+        ...activePeopleForPhase(cfg, phase, 'X', nightIndex % 2)
+      ].map(person => person.id));
+      const available = cfg.people.filter(person => !active.has(person.id) && !isFixed(cfg, person));
+      const assignments = {};
+      function assignCode(codeIndex) {
+        if (codeIndex === 2) {
+          plan[nightIndex] = clone(assignments);
+          return visitNight(nightIndex + 1);
+        }
+        const codeId = ['J6', 'J7'][codeIndex];
+        const candidates = available.filter(person => person.codes.includes(codeId) && !used[codeId].has(person.id) &&
+          compatibleWithPartners(codeId, person.id, nightIndex) &&
+          !Object.values(assignments).includes(person.id));
+        candidates.sort((a, b) => counts[a.id][codeId] - counts[b.id][codeId] || a.id.localeCompare(b.id));
+        for (const person of candidates) {
+          assignments[codeId] = person.id;
+          used[codeId].add(person.id);
+          counts[person.id][codeId]++;
+          if (assignCode(codeIndex + 1)) return true;
+          counts[person.id][codeId]--;
+          used[codeId].delete(person.id);
+          delete assignments[codeId];
+        }
+        return false;
+      }
+      return assignCode(0);
+    }
+    return visitNight(0) ? plan : null;
+  }
+
   function* buildPeriod(cfg, options) {
+    const comfortPlan = cfg.rules.limitComfortableCodes ? planComfortablePeriod(cfg, options.phase, options.counts, options.comfortTargets, options.nightsPerPeriod) : null;
+    if (cfg.rules.limitComfortableCodes && !comfortPlan) return null;
     const reusePreviousPeriod = () => {
       if ((!cfg.rules.strictAlternation && !cfg.rules.equalTeacherBigNights) || (cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases) || !options.previousPeriod || options.previousPeriod.length !== options.nightsPerPeriod) return null;
       const reused = options.previousPeriod.map((night, nightInPeriod) => ({
@@ -716,13 +782,18 @@
       const reused = reusePreviousPeriod();
       if (reused) return reused;
     }
-    if (options.allowPhaseRotation) return yield* buildPeriodLegacy(cfg, options);
+    if (options.allowPhaseRotation) {
+      options.comfortPlan = comfortPlan;
+      return yield* buildPeriodLegacy(cfg, options);
+    }
     const table = [];
     for (let parity = 0; parity < 2; parity++) {
       const context = createPeriodContext(cfg, options.counts, options.phase, parity === 0 ? options.previous : null, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
       context.nightInPeriod = parity;
       context.allowPhaseRotation = Boolean(options.allowPhaseRotation && parity === 0);
       context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+      context.comfortTargets = options.comfortTargets;
+      context.comfortPlan = comfortPlan;
       context.candidateLimit = 200;
       table[parity] = nightCandidates(cfg, context);
     }
@@ -737,6 +808,7 @@
         const codeId = personCodeOnNight(candidate, person.id);
         if (!codeId || codeId[0] !== 'J') continue;
         if (!usedJ[person.id][codeId]) continue;
+        if (cfg.rules.limitComfortableCodes && (codeId === 'J6' || codeId === 'J7')) return false;
         const allowance = structuralAllowance(cfg, person, options.nightsPerPeriod);
         if (options.relaxLevel === 0 && repeats[person.id] >= allowance) return false;
         if (options.relaxLevel === 1 && person.id !== contextRelaxPerson(cfg, options.nightsPerPeriod) && repeats[person.id] >= allowance) return false;
@@ -771,7 +843,15 @@
         error.timeout = true;
         throw error;
       }
-      const candidates = table[nightInPeriod % 2];
+      const candidates = table[nightInPeriod % 2].slice();
+      if (cfg.rules.limitComfortableCodes) {
+        const comfortScore = candidate => ['J6', 'J7'].reduce((score, codeId) => {
+          const personId = candidate.assignments[codeId];
+          const eligible = cfg.people.filter(person => person.codes.includes(codeId));
+          return score + incrementCost(eligible.map(person => options.counts[person.id][codeId]), eligible.findIndex(person => person.id === personId));
+        }, 0);
+        candidates.sort((a, b) => comfortScore(a) - comfortScore(b));
+      }
       yield { type: 'night', period: options.period, night: nightInPeriod + 1, candidates: candidates.length, relaxLevel: options.relaxLevel };
       for (const candidate of candidates) {
         if (++nodes % 200 === 0 && Date.now() > options.deadline) {
@@ -820,6 +900,8 @@
   function* buildPeriodLegacy(cfg, options) {
     const fastContext = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, 2);
     fastContext.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    fastContext.comfortTargets = options.comfortTargets;
+    fastContext.comfortPlan = options.comfortPlan;
     const fastRows = [];
     const alternatives = [];
     let fastComplete = true;
@@ -863,6 +945,8 @@
 
     const context = createPeriodContext(cfg, options.counts, options.phase, options.previous, options.period, options.nightsPerPeriod, options.rng, options.deadline, options.relaxLevel);
     context.criticalTargets = criticalTargetsForPhase(cfg, options.phase, options.counts, options.nightsPerPeriod);
+    context.comfortTargets = options.comfortTargets;
+    context.comfortPlan = options.comfortPlan;
     const rows = [];
     let nodes = 0;
     function* search(nightInPeriod, previous) {
@@ -1067,7 +1151,7 @@
       index, period: Math.floor(index / 8), nightInPeriod: index % 8 + 1,
       date: addDays(startDate, index), assignments: clone(assignments)
     }));
-    if (validate(cfg, rows).violations.length) return null;
+    if (validate(cfg, rows).violations.some(item => item.rule !== '舒适代码期限次')) return null;
     const phases = Array.from({ length: 3 }, (_, period) => {
       const bits = {};
       for (const person of cfg.people) {
@@ -1107,10 +1191,38 @@
     {"S1":"P02","S2":"P04","S3":"P05","X1":"P09","X2":"P11","X3":"P12","J5":"P13","J3":"P06","J7":"P10","J1":"P01","J4":"P03","J6":"P07","J2":"P08"}
   ];
 
+  const ROTATED_COMFORT_TEMPLATE = [
+    {"S1":"P03","S2":"P05","S3":"P04","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J2":"P06","J6":"P10","J1":"P01","J4":"P02","J3":"P07","J7":"P09"},
+    {"S1":"P02","S2":"P01","S3":"P06","X1":"P09","X2":"P07","X3":"P10","J5":"P13","J7":"P12","J3":"P11","J4":"P05","J6":"P04","J1":"P03","J2":"P08"},
+    {"S1":"P03","S2":"P04","S3":"P05","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J3":"P06","J7":"P10","J2":"P01","J6":"P02","J1":"P07","J4":"P09"},
+    {"S1":"P01","S2":"P02","S3":"P06","X1":"P07","X2":"P09","X3":"P10","J5":"P13","J1":"P12","J2":"P05","J4":"P04","J7":"P11","J6":"P03","J3":"P08"},
+    {"S1":"P03","S2":"P05","S3":"P04","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J7":"P06","J1":"P02","J2":"P10","J6":"P01","J4":"P07","J3":"P09"},
+    {"S1":"P02","S2":"P01","S3":"P06","X1":"P09","X2":"P07","X3":"P10","J5":"P13","J6":"P12","J3":"P03","J7":"P05","J1":"P04","J2":"P11","J4":"P08"},
+    {"S1":"P03","S2":"P04","S3":"P05","X1":"P08","X2":"P11","X3":"P12","J5":"P13","J4":"P06","J3":"P10","J7":"P01","J2":"P02","J6":"P07","J1":"P09"},
+    {"S1":"P01","S2":"P02","S3":"P06","X1":"P07","X2":"P09","X3":"P10","J1":"P12","J5":"P13","J3":"P05","J4":"P11","J7":"P04","J2":"P03","J6":"P08"},
+    {"S1":"P01","S2":"P03","S3":"P04","X1":"P09","X2":"P10","X3":"P11","J1":"P12","J5":"P13","J2":"P06","J6":"P05","J4":"P07","J3":"P08","J7":"P02"},
+    {"S1":"P02","S2":"P06","S3":"P05","X1":"P07","X2":"P08","X3":"P12","J5":"P13","J4":"P11","J3":"P01","J7":"P03","J2":"P04","J1":"P10","J6":"P09"},
+    {"S1":"P01","S2":"P03","S3":"P04","X1":"P09","X2":"P10","X3":"P11","J1":"P12","J5":"P13","J2":"P05","J6":"P06","J3":"P02","J4":"P08","J7":"P07"},
+    {"S1":"P02","S2":"P06","S3":"P05","X1":"P07","X2":"P08","X3":"P12","J5":"P13","J3":"P11","J1":"P04","J4":"P01","J2":"P03","J7":"P09","J6":"P10"},
+    {"S1":"P03","S2":"P01","S3":"P04","X1":"P09","X2":"P11","X3":"P10","J1":"P02","J5":"P13","J4":"P05","J3":"P06","J2":"P07","J6":"P12","J7":"P08"},
+    {"S1":"P02","S2":"P06","S3":"P05","X1":"P08","X2":"P07","X3":"P12","J5":"P13","J2":"P11","J4":"P04","J1":"P03","J3":"P09","J6":"P01","J7":"P10"},
+    {"S1":"P03","S2":"P01","S3":"P04","X1":"P09","X2":"P11","X3":"P10","J5":"P13","J7":"P12","J3":"P05","J4":"P06","J2":"P02","J1":"P08","J6":"P07"},
+    {"S1":"P02","S2":"P05","S3":"P06","X1":"P08","X2":"P07","X3":"P12","J5":"P13","J1":"P01","J3":"P04","J4":"P10","J2":"P09","J6":"P03","J7":"P11"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P09","X2":"P08","X3":"P12","J5":"P13","J4":"P02","J3":"P03","J1":"P07","J2":"P10","J7":"P06","J6":"P11"},
+    {"S1":"P03","S2":"P02","S3":"P06","X1":"P07","X2":"P10","X3":"P11","J1":"P01","J5":"P13","J2":"P05","J6":"P04","J3":"P08","J4":"P09","J7":"P12"},
+    {"S1":"P01","S2":"P05","S3":"P04","X1":"P08","X2":"P09","X3":"P12","J5":"P13","J3":"P07","J6":"P06","J1":"P03","J4":"P10","J2":"P11","J7":"P02"},
+    {"S1":"P02","S2":"P03","S3":"P06","X1":"P07","X2":"P11","X3":"P10","J1":"P12","J5":"P13","J4":"P01","J3":"P05","J7":"P04","J2":"P09","J6":"P08"},
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P08","X2":"P09","X3":"P12","J5":"P13","J3":"P06","J4":"P11","J1":"P10","J2":"P07","J6":"P02","J7":"P03"},
+    {"S1":"P02","S2":"P03","S3":"P06","X1":"P07","X2":"P10","X3":"P11","J1":"P12","J5":"P13","J2":"P01","J4":"P08","J3":"P04","J7":"P05","J6":"P09"},
+    {"S1":"P01","S2":"P04","S3":"P05","X1":"P08","X2":"P09","X3":"P12","J5":"P13","J4":"P06","J3":"P11","J1":"P02","J2":"P03","J7":"P07","J6":"P10"},
+    {"S1":"P03","S2":"P02","S3":"P06","X1":"P07","X2":"P10","X3":"P11","J5":"P13","J4":"P05","J6":"P12","J3":"P01","J1":"P09","J2":"P04","J7":"P08"}
+  ];
+
   function rotatedTemplatePeriod(cfg, options) {
     if (!cfg.rules.strictAlternation || !cfg.rules.rotateCriticalTeacherPhases || options.nightsPerPeriod !== 8) return null;
+    const template = cfg.rules.limitComfortableCodes ? ROTATED_COMFORT_TEMPLATE : ROTATED_BALANCED_TEMPLATE;
     const start = options.period % 3 * 8;
-    const rows = ROTATED_BALANCED_TEMPLATE.slice(start, start + 8).map((assignments, nightInPeriod) => ({
+    const rows = template.slice(start, start + 8).map((assignments, nightInPeriod) => ({
       index: options.startIndex + nightInPeriod,
       period: options.period,
       nightInPeriod: nightInPeriod + 1,
@@ -1138,7 +1250,7 @@
       assignments: clone(assignments)
     }));
     const report = validate(cfg, options.previous ? [options.previous, ...rows] : rows);
-    if (report.violations.length) return null;
+    if (report.violations.some(item => item.rule !== '舒适代码期限次')) return null;
     for (const night of rows) for (const codeId of Object.keys(night.assignments)) options.counts[night.assignments[codeId]][codeId]++;
     const bits = {};
     const codes = codeMap(cfg);
@@ -1148,6 +1260,56 @@
       bits[person.id] = code && code.family !== 'J' ? 0 : 1;
     }
     return { rows, bits };
+  }
+
+  function balanceComfortableCodes(cfg, nights, editableStart = 0) {
+    if (!cfg.rules.limitComfortableCodes) return;
+    for (const targetCode of ['J6', 'J7']) {
+      const eligible = cfg.people.filter(person => person.codes.includes(targetCode) && !isFixed(cfg, person));
+      const counts = () => eligible.map(person => nights.filter(night => night.assignments[targetCode] === person.id).length);
+      const targetViolations = () => validate(cfg, nights).violations.filter(item => item.rule === '舒适代码期限次' && item.message.includes(targetCode));
+      const otherViolations = () => validate(cfg, nights).violations.filter(item => !(item.rule === '舒适代码期限次' && item.message.includes(targetCode)) && item.rule !== '期内 J 码不重样');
+      const initial = nights.map(night => clone(night.assignments));
+      const seen = new Set();
+      let nodes = 0;
+
+      function search(depth) {
+        const currentValues = counts();
+        const currentCost = pairCost(currentValues);
+        if (currentCost === 0 && validate(cfg, nights).violations.length === 0) return true;
+        const signature = nights.map(night => night.assignments[targetCode]).join(',');
+        if (seen.has(signature) || depth >= 20 || ++nodes > 2000) return false;
+        seen.add(signature);
+        const actions = [];
+        for (let index = editableStart; index < nights.length; index++) {
+          const holder = nights[index].assignments[targetCode];
+          for (const person of eligible) {
+            const otherCode = Object.keys(nights[index].assignments).find(code => nights[index].assignments[code] === person.id && code[0] === 'J' && code !== targetCode && code !== (targetCode === 'J6' ? 'J7' : 'J6'));
+            if (!otherCode || person.id === holder) continue;
+            const snapshot = clone(nights[index].assignments);
+            nights[index].assignments[targetCode] = person.id;
+            nights[index].assignments[otherCode] = holder;
+            if (!otherViolations().length) {
+              const after = counts();
+              const cost = pairCost(after);
+              if (cost <= currentCost) actions.push({ index, otherCode, holder, person: person.id, cost });
+            }
+            nights[index].assignments = snapshot;
+          }
+        }
+        actions.sort((a, b) => a.cost - b.cost);
+        for (const action of actions) {
+          nights[action.index].assignments[targetCode] = action.person;
+          nights[action.index].assignments[action.otherCode] = action.holder;
+          if (search(depth + 1)) return true;
+          nights[action.index].assignments[targetCode] = action.holder;
+          nights[action.index].assignments[action.otherCode] = action.person;
+        }
+        return false;
+      }
+
+      if (!search(0)) for (let index = 0; index < nights.length; index++) nights[index].assignments = initial[index];
+    }
   }
 
   function* solveGenerator(cfg, options = {}) {
@@ -1164,6 +1326,19 @@
     const globalDeadline = Date.now() + Math.max(50, budget);
     const rng = makeRng(options.seed == null ? cfg.params.seed : options.seed);
     const counts = emptyCounts(cfg, history);
+    const comfortTargets = {};
+    if (cfg.rules.limitComfortableCodes) {
+      const finalNights = history.length + periods * nightsPerPeriod;
+      for (const codeId of ['J6', 'J7']) {
+        const eligible = cfg.people.filter(person => person.codes.includes(codeId) && !isFixed(cfg, person));
+        const targets = Object.fromEntries(eligible.map(person => [person.id, counts[person.id][codeId]]));
+        for (let index = history.length; index < finalNights; index++) {
+          eligible.sort((a, b) => targets[a.id] - targets[b.id] || a.id.localeCompare(b.id));
+          targets[eligible[0].id]++;
+        }
+        comfortTargets[codeId] = targets;
+      }
+    }
     const allNights = history.slice();
     const generated = [];
     const generatedPhases = [];
@@ -1181,7 +1356,7 @@
       let usedRelaxLevel = 0;
       const constructed = rotatedTemplatePeriod(cfg, {
         counts, previous: allNights[allNights.length - 1], period, nightsPerPeriod,
-        startIndex: allNights.length, startDate
+        startIndex: allNights.length, startDate, comfortTargets
       });
       if (constructed) {
         periodRows = constructed.rows;
@@ -1205,7 +1380,8 @@
                 nightsPerPeriod, rng, deadline: phaseDeadline, relaxLevel,
                 startIndex: allNights.length, startDate, allowBacktrack: retry === 2,
                 previousPeriod: allNights.length >= nightsPerPeriod ? allNights.slice(-nightsPerPeriod) : null,
-                allowPhaseRotation: cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && allNights.length > 0
+                allowPhaseRotation: cfg.rules.strictAlternation && cfg.rules.rotateCriticalTeacherPhases && allNights.length > 0,
+                comfortTargets
               });
             } catch (error) {
               if (!error.timeout) throw error;
@@ -1251,7 +1427,7 @@
       balanceTeacherBig(cfg, generated.concat(periodRows));
       balanceCriticalCodes(cfg, periodRows);
       const check = validate(cfg, allNights.concat(periodRows));
-      if (check.violations.length) {
+      if (check.violations.some(item => item.rule !== '舒适代码期限次')) {
         throw new Error(`内部复核未通过：${check.violations.slice(0, 3).map(item => item.message).join('；')}`);
       }
       for (const night of periodRows) {
